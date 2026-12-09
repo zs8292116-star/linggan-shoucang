@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="light" />
+  <title>灵感收藏 · 开云空间设计</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand">
+        <span class="studio">开云空间设计</span>
+        <h1>灵感收藏</h1>
+      </div>
+      <nav class="nav-tabs" role="tablist" aria-label="视图切换">
+        <button type="button" class="tab" role="tab" id="tab-daily" aria-selected="true" data-view="daily">每日案例</button>
+        <button type="button" class="tab" role="tab" id="tab-collection" aria-selected="false" data-view="collection">灵感收藏</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="toolbar" id="toolbar-daily">
+    <p class="hint" id="daily-hint">从新到旧浏览推送案例，点「整篇收藏」即可记入灵感流。</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <button type="button" class="btn ghost sm" id="btn-add-inspiration">加入灵感</button>
+      <input type="file" id="file-inspiration" class="sr-only" accept="image/*" multiple />
+    </div>
+  </div>
+
+  <div class="toolbar hidden" id="toolbar-collection">
+    <p class="hint" id="collection-hint">这里汇总整篇收藏、单张收藏，以及你从本机加入的灵感。</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <button type="button" class="btn sm" id="btn-share-board">分享整个收藏板</button>
+      <button type="button" class="btn ghost sm" id="btn-add-inspiration-2">加入灵感</button>
+    </div>
+  </div>
+
+  <main id="app" aria-live="polite"></main>
+
+  <p class="footer-note">收藏状态只保存在本机这个浏览器里。解压后双击 index.html 即可使用。本页私用，勿公开发布建筑摄影。</p>
+  <div class="toast" id="toast" role="status"></div>
+
+  <script src="data/cases-data.js"></script>
+  <script src="photos/registry.js"></script>
+  <script src="photos/covers.js"></script>
+  <script src="vendor/jszip.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
