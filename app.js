@@ -677,14 +677,19 @@
           if (isPhotoCollected(c.id, f)) files.push(f);
         }
       }
-      if (files.length) groups.push({ kind: "case", case: c, files });
+      // 整篇收藏：墙上只先显示前 5 张；单张收藏、外部单张：照常显示
+      const whole = isArticleCollected(c.id) && c.scope !== "external";
+      if (files.length) groups.push({ kind: "case", case: c, files, whole });
     }
     return groups;
   }
 
-  function galleryImage(caseId, file, index) {
+  const PREVIEW_LIMIT = 5;
+  const expandedBlocks = new Set();
+
+  function galleryImage(caseId, file, index, extra) {
     const src = gridUrl(caseId, file);
-    return `<button type="button" class="gallery-item" data-view-photo="${esc(caseId)}" data-file="${esc(file)}" data-index="${index}">
+    return `<button type="button" class="gallery-item${extra ? " is-extra" : ""}" data-view-photo="${esc(caseId)}" data-file="${esc(file)}" data-index="${index}">
       <img src="${esc(src)}" alt="" loading="lazy" decoding="async" />
     </button>`;
   }
@@ -700,12 +705,18 @@
 
     let html = "";
     for (const g of groups) {
-      html += `<section class="project-block">`;
+      const collapsible = g.whole && g.files.length > PREVIEW_LIMIT;
+      const expanded = collapsible && expandedBlocks.has(g.case.id);
+      html += `<section class="project-block${expanded ? " is-expanded" : ""}" data-block="${esc(g.case.id)}">`;
       html += `<div class="project-grid">`;
       g.files.forEach((f, i) => {
-        html += galleryImage(g.case.id, f, i);
+        html += galleryImage(g.case.id, f, i, collapsible && i >= PREVIEW_LIMIT);
       });
-      html += `</div></section>`;
+      html += `</div>`;
+      if (collapsible) {
+        html += `<div class="project-more"><button type="button" class="more-toggle" data-expand-block="${esc(g.case.id)}" aria-expanded="${expanded ? "true" : "false"}">${expanded ? "收起" : "查看更多"}</button></div>`;
+      }
+      html += `</section>`;
     }
     if (uploads.length) {
       html += `<section class="project-block"><div class="project-grid">`;
@@ -792,9 +803,27 @@
   }
 
   function onClick(e) {
-    const t = e.target.closest("[data-view-photo],[data-view-upload],[data-view],[data-open],[data-back],[data-toggle-article],[data-toggle-photo],[data-share-photo],[data-share-article],[data-del-upload],[data-close-lightbox]");
+    const t = e.target.closest("[data-view-photo],[data-view-upload],[data-view],[data-open],[data-back],[data-toggle-article],[data-toggle-photo],[data-share-photo],[data-share-article],[data-del-upload],[data-close-lightbox],[data-expand-block]");
     if (!t) return;
 
+    if (t.dataset.expandBlock) {
+      const id = t.dataset.expandBlock;
+      const sec = t.closest(".project-block");
+      const expand = !expandedBlocks.has(id);
+      if (expand) expandedBlocks.add(id);
+      else expandedBlocks.delete(id);
+      if (sec) {
+        sec.classList.toggle("is-expanded", expand);
+        t.setAttribute("aria-expanded", expand ? "true" : "false");
+        t.textContent = expand ? "收起" : "查看更多";
+        if (!expand) {
+          // 收起后如果区块顶部跑到视口上方，滚回到区块开头
+          const r = sec.getBoundingClientRect();
+          if (r.top < 0) window.scrollTo({ top: window.scrollY + r.top - 72, behavior: "smooth" });
+        }
+      }
+      return;
+    }
     if (t.dataset.viewPhoto) {
       const c = getCase(t.dataset.viewPhoto);
       const file = t.dataset.file;

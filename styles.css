@@ -341,3 +341,23 @@ body.lb-open { overflow: hidden; }
     padding: 18px 18px 32px;
   }
 }
+
+/* 整篇收藏：前 5 张之外的图默认隐藏，点「查看更多」在原区块展开 */
+.project-block:not(.is-expanded) .gallery-item.is-extra { display: none; }
+.project-more {
+  display: flex;
+  justify-content: center;
+  margin-top: 6px;
+}
+.more-toggle {
+  appearance: none;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  padding: 4px 6px 3px;
+  cursor: pointer;
+}
+.more-toggle:hover { color: var(--ink); border-bottom-color: var(--ink); }

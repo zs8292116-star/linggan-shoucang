@@ -48,6 +48,42 @@
       "longShare": "share/jiang-deng-lu-long.jpg"
     },
     {
+      "id": "2026-12-09-external-dining",
+      "date": "2026-12-09",
+      "title": "外部灵感 · 餐厅",
+      "location": "",
+      "designer": "",
+      "url": "",
+      "text": "来源：用户从别处发来的图（外部灵感），仅收录这一张。",
+      "area": "",
+      "photographer": "",
+      "photos": [
+        "01-dining.jpg"
+      ],
+      "defaultCollected": true,
+      "longShare": null,
+      "scope": "external",
+      "source": "external"
+    },
+    {
+      "id": "2026-12-09-external-entry",
+      "date": "2026-12-09",
+      "title": "外部灵感 · 玄关",
+      "location": "",
+      "designer": "",
+      "url": "",
+      "text": "来源：用户从别处发来的图（外部灵感），仅收录这一张。",
+      "area": "",
+      "photographer": "",
+      "photos": [
+        "01-entry.jpg"
+      ],
+      "defaultCollected": true,
+      "longShare": null,
+      "scope": "external",
+      "source": "external"
+    },
+    {
       "id": "2026-12-09-jesuino",
       "date": "2026-12-09",
       "title": "Jesuíno House",
