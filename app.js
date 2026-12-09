@@ -108,19 +108,24 @@
   }
 
   async function ensureCasePhotos(caseId) {
-    if (window.__PHOTO_FULL && window.__PHOTO_FULL[caseId]) return;
-    await loadScript("photos/" + caseId + ".js");
+    return;
   }
 
   function photoDataUrl(caseId, file) {
+    const files = (window.IMAGE_FILES || {})[caseId] || {};
+    if (files[file]) return files[file];
     const store = (window.__PHOTO_DATA || {})[caseId] || {};
     const c = getCase(caseId);
     if (c && c.photos[0] === file && store.__cover__) return store.__cover__;
     return store[file] || "";
   }
 
-  function imgTag(caseId, file, alt) {
-    const src = photoDataUrl(caseId, file);
+  function thumbUrl(caseId) {
+    return "img/thumbs/" + caseId + ".webp";
+  }
+
+  function imgTag(caseId, file, alt, useThumb) {
+    const src = useThumb ? thumbUrl(caseId) : photoDataUrl(caseId, file);
     return (
       "<img" +
       (src ? ' src="' + esc(src) + '"' : "") +
@@ -156,7 +161,10 @@
     await ensureCasePhotos(caseId);
     const url = photoDataUrl(caseId, file);
     if (!url) throw new Error("没有找到这张图");
-    return dataUrlToBlob(url);
+    if (url.startsWith("data:")) return dataUrlToBlob(url);
+    const res = await fetch(url);
+    if (!res.ok) throw new Error("图片下载失败");
+    return await res.blob();
   }
 
   function numberedName(i, f) {
@@ -392,6 +400,15 @@
     return blob;
   }
 
+
+  let jszipReady = null;
+  function ensureJSZip() {
+    if (window.JSZip) return Promise.resolve();
+    if (jszipReady) return jszipReady;
+    jszipReady = loadScript("vendor/jszip.min.js");
+    return jszipReady;
+  }
+
   function wrapLines(ctx, text, maxWidth) {
     const out = [];
     for (const para of String(text || "").split(/\n/)) {
@@ -411,6 +428,7 @@
   }
 
   async function zipArticle(c) {
+    await ensureJSZip();
     const zip = new JSZip();
     const folder = zip.folder(safeName(c.title || c.id));
     const lines = [
@@ -437,11 +455,11 @@
     try {
       if (c.longShare) {
         try {
-          await loadScript("photos/long-" + c.id + ".js");
-          const url = (window.__LONG_DATA || {})[c.id];
-          if (url) {
+          const longPath = "img/long/" + c.id + ".jpg";
+          const longRes = await fetch(longPath);
+          if (longRes.ok) {
             const name = safeName(c.title + "-整篇长图.jpg");
-            downloadBlob(dataUrlToBlob(url), name);
+            downloadBlob(await longRes.blob(), name);
             toast("已下载：" + name);
             return;
           }
@@ -471,7 +489,8 @@
   async function shareBoard() {
     toast("正在打包收藏板…");
     try {
-      const zip = new JSZip();
+      await ensureJSZip();
+    const zip = new JSZip();
       const root = zip.folder("灵感收藏");
       const lines = ["开云空间设计 · 灵感收藏", "导出时间：" + new Date().toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" }), ""];
 
@@ -585,7 +604,7 @@
                 const collected = isArticleCollected(c.id);
         html += `
           <article class="case-card" data-case="${esc(c.id)}">
-            <div class="thumb" data-open="${esc(c.id)}">${c.photos[0] ? imgTag(c.id, c.photos[0], "") : ""}</div>
+            <div class="thumb" data-open="${esc(c.id)}">${c.photos[0] ? imgTag(c.id, c.photos[0], "", true) : ""}</div>
             <div class="body">
               <h2 data-open="${esc(c.id)}">${esc(c.title)}</h2>
               <p class="meta">${esc(c.location)}${c.designer ? " / " + esc(c.designer) : ""} · ${c.photos.length} 张</p>
@@ -673,7 +692,7 @@
       for (const c of articleIds) {
                 html += `
           <article class="case-card">
-            <div class="thumb" data-open="${esc(c.id)}">${c.photos[0] ? imgTag(c.id, c.photos[0], "") : ""}</div>
+            <div class="thumb" data-open="${esc(c.id)}">${c.photos[0] ? imgTag(c.id, c.photos[0], "", true) : ""}</div>
             <div class="body">
               <h2 data-open="${esc(c.id)}">${esc(c.title)}</h2>
               <p class="meta">${esc(c.date)} · ${c.photos.length} 张 · ${esc(c.location)}</p>
