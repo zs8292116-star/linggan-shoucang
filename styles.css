@@ -361,3 +361,18 @@ body.lb-open { overflow: hidden; }
   cursor: pointer;
 }
 .more-toggle:hover { color: var(--ink); border-bottom-color: var(--ink); }
+
+.header-share {
+  appearance: none;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  padding: 2px 2px 3px;
+  cursor: pointer;
+  margin-left: auto;
+}
+.header-share:hover { color: var(--ink); border-bottom-color: var(--ink); }
+.empty a { color: var(--ink); }

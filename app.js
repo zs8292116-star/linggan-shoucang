@@ -29,7 +29,7 @@
     toastEl.textContent = msg;
     toastEl.classList.add("show");
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2400);
+    toastTimer = setTimeout(() => toastEl.classList.remove("show"), msg.length > 40 ? 6000 : 2400);
   }
 
   function photoKey(caseId, file) {
@@ -453,118 +453,72 @@
     return zip.generateAsync({ type: "blob" });
   }
 
-  async function shareArticle(caseId) {
-    const c = getCase(caseId);
-    if (!c) return;
-    toast("正在生成整篇分享…");
+  // 分享链接：同一站点，用查询参数区分一篇（?article=<caseId>）；收藏板就是首页
+  function siteBaseUrl() {
+    const u = new URL(location.href);
+    u.search = "";
+    u.hash = "";
+    if (/\/index\.html$/.test(u.pathname)) u.pathname = u.pathname.replace(/index\.html$/, "");
+    return u.toString();
+  }
+
+  function articleShareUrl(caseId) {
+    const u = new URL(siteBaseUrl());
+    u.searchParams.set("article", caseId);
+    return u.toString();
+  }
+
+  async function copyText(text) {
     try {
-      if (c.longShare) {
-        try {
-          const longPath = "img/long/" + c.id + ".jpg";
-          const longRes = await fetch(longPath);
-          if (longRes.ok) {
-            const name = safeName(c.title + "-整篇长图.jpg");
-            downloadBlob(await longRes.blob(), name);
-            toast("已下载：" + name);
-            return;
-          }
-        } catch (e) {
-          console.warn("prebuilt long image unavailable", e);
-        }
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+        return true;
       }
-      try {
-        const blob = await buildArticleLongImage(c);
-        const name = safeName(c.title + "-整篇长图.jpg");
-        downloadBlob(blob, name);
-        toast("已下载：" + name);
-        return;
-      } catch (e) {
-        console.warn("long image failed, falling back to zip", e);
-      }
-      const z = await zipArticle(c);
-      const zn = safeName(c.title + "-整篇.zip");
-      downloadBlob(z, zn);
-      toast("已下载：" + zn);
     } catch (e) {
-      console.error(e);
-      toast("分享这篇失败：" + (e.message || e));
+      console.warn("clipboard failed", e);
+    }
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand("copy");
+      ta.remove();
+      return ok;
+    } catch (e) {
+      return false;
     }
   }
 
-  async function shareBoard() {
-    toast("正在打包收藏板…");
-    try {
-      await ensureJSZip();
-    const zip = new JSZip();
-      const root = zip.folder("灵感收藏");
-      const lines = ["开云空间设计 · 灵感收藏", "导出时间：" + new Date().toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" }), ""];
-
-      const articleIds = DATA.cases.filter((c) => isArticleCollected(c.id)).map((c) => c.id);
-      const photoKeys = Object.keys(state.photos).filter((k) => state.photos[k]);
-      const uploads = await listUploads();
-
-      if (!articleIds.length && !photoKeys.length && !uploads.length) {
-        toast("当前没有已收藏内容");
+  async function shareLink(url, title) {
+    const copied = await copyText(url);
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: title || "灵感收藏", url });
+        toast(copied ? "已复制链接，也可以直接分享给对方" : "已打开分享");
         return;
-      }
-
-      lines.push("【整篇收藏】");
-      for (const id of articleIds) {
-        const c = getCase(id);
-        if (!c) continue;
-        lines.push("- " + c.title + "（" + c.date + "） " + (c.url || ""));
-        const folder = root.folder("整篇/" + safeName(c.title));
-        folder.file(
-          "说明.txt",
-          [c.title, [c.location, c.designer].filter(Boolean).join(" / "), c.url || "", "", c.text || ""].join("\n")
-        );
-        for (let i = 0; i < c.photos.length; i++) {
-          const f = c.photos[i];
-          const blob = await photoBlob(c.id, f);
-          folder.file(nameForBlob(numberedName(i, f), blob), blob);
+      } catch (e) {
+        if (e && e.name === "AbortError") {
+          toast(copied ? "链接已复制：" + url : "已取消分享");
+          return;
         }
+        console.warn("navigator.share failed", e);
       }
-      if (!articleIds.length) lines.push("（无）");
-
-      lines.push("", "【单张收藏】");
-      const singles = root.folder("单张");
-      let singleCount = 0;
-      for (const k of photoKeys) {
-        const sep = k.indexOf("::");
-        const caseId = k.slice(0, sep);
-        const file = k.slice(sep + 2);
-        const c = getCase(caseId);
-        if (c && state.articles[caseId]) {
-          lines.push("- " + (c.title || caseId) + " / " + file + "（已含于整篇）");
-          continue;
-        }
-        lines.push("- " + (c ? c.title : caseId) + " / " + file);
-        const blob = await photoBlob(caseId, file);
-        const dir = singles.folder(safeName(c ? c.title : caseId));
-        dir.file(nameForBlob(file, blob), blob);
-        singleCount++;
-      }
-      if (!photoKeys.length) lines.push("（无）");
-
-      lines.push("", "【本机加入的灵感】");
-      if (uploads.length) {
-        const upFolder = root.folder("本机灵感");
-        uploads.forEach((u, i) => {
-          lines.push("- " + u.name);
-          upFolder.file(String(i + 1).padStart(2, "0") + "-" + u.name, u.blob);
-        });
-      } else {
-        lines.push("（无）");
-      }
-
-      root.file("说明.txt", lines.join("\n"));
-      const blob = await zip.generateAsync({ type: "blob", compression: "DEFLATE" });
-      downloadBlob(blob, "灵感收藏板.zip");
-      toast("已下载：灵感收藏板.zip");
-    } catch (e) {
-      console.error(e);
-      toast("打包失败：" + (e.message || e));
     }
+    toast(copied ? "链接已复制，发给对方打开就是网页：" + url : "复制失败，请手动复制：" + url);
+  }
+
+  async function shareArticle(caseId) {
+    const c = getCase(caseId);
+    if (!c) return;
+    await shareLink(articleShareUrl(c.id), (c.title || "灵感收藏") + " · 灵感收藏");
+  }
+
+  async function shareBoard() {
+    await shareLink(siteBaseUrl(), "灵感收藏 · 开云空间设计");
   }
 
   function setView(view) {
@@ -694,6 +648,44 @@
     </button>`;
   }
 
+  // 一个项目区块：图片墙（手机两列、桌面三列瀑布流）；整篇且超过 5 张时只先显示前 5 张 + 「查看更多」
+  function projectBlockHtml(c, files, whole) {
+    const collapsible = whole && files.length > PREVIEW_LIMIT;
+    const expanded = collapsible && expandedBlocks.has(c.id);
+    let html = `<section class="project-block${expanded ? " is-expanded" : ""}" data-block="${esc(c.id)}">`;
+    html += `<div class="project-grid">`;
+    files.forEach((f, i) => {
+      html += galleryImage(c.id, f, i, collapsible && i >= PREVIEW_LIMIT);
+    });
+    html += `</div>`;
+    if (collapsible) {
+      html += `<div class="project-more"><button type="button" class="more-toggle" data-expand-block="${esc(c.id)}" aria-expanded="${expanded ? "true" : "false"}">${expanded ? "收起" : "查看更多"}</button></div>`;
+    }
+    html += `</section>`;
+    return html;
+  }
+
+  // 分享出去的单篇页面：?article=<caseId>。只显示这一篇的图片，文字仍只在点开图片后显示
+  function sharedArticleId() {
+    try {
+      return new URLSearchParams(location.search).get("article");
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function renderSharedArticle(id) {
+    const c = getCase(id);
+    const hb = $("#header-share");
+    if (hb && c) hb.textContent = "分享这篇";
+    if (!c) {
+      app.innerHTML = `<div class="empty">没有找到这篇内容。<a href="${esc(siteBaseUrl())}">查看全部收藏</a></div>`;
+      return;
+    }
+    document.title = (c.title || "灵感收藏") + " · 灵感收藏";
+    app.innerHTML = projectBlockHtml(c, c.photos.slice(), true);
+  }
+
   async function renderCollection() {
     const groups = collectedGroups();
     let uploads = [];
@@ -705,18 +697,7 @@
 
     let html = "";
     for (const g of groups) {
-      const collapsible = g.whole && g.files.length > PREVIEW_LIMIT;
-      const expanded = collapsible && expandedBlocks.has(g.case.id);
-      html += `<section class="project-block${expanded ? " is-expanded" : ""}" data-block="${esc(g.case.id)}">`;
-      html += `<div class="project-grid">`;
-      g.files.forEach((f, i) => {
-        html += galleryImage(g.case.id, f, i, collapsible && i >= PREVIEW_LIMIT);
-      });
-      html += `</div>`;
-      if (collapsible) {
-        html += `<div class="project-more"><button type="button" class="more-toggle" data-expand-block="${esc(g.case.id)}" aria-expanded="${expanded ? "true" : "false"}">${expanded ? "收起" : "查看更多"}</button></div>`;
-      }
-      html += `</section>`;
+      html += projectBlockHtml(g.case, g.files, g.whole);
     }
     if (uploads.length) {
       html += `<section class="project-block"><div class="project-grid">`;
@@ -773,6 +754,11 @@
   async function render() {
     const seq = ++renderSeq;
     state.view = "collection";
+    const sharedId = sharedArticleId();
+    if (sharedId) {
+      renderSharedArticle(sharedId);
+      return;
+    }
     if (state.view === "collection") {
       // 单张收藏可能不是封面图，需要该案例的完整图片数据
       const ids = new Set();
@@ -803,7 +789,7 @@
   }
 
   function onClick(e) {
-    const t = e.target.closest("[data-view-photo],[data-view-upload],[data-view],[data-open],[data-back],[data-toggle-article],[data-toggle-photo],[data-share-photo],[data-share-article],[data-del-upload],[data-close-lightbox],[data-expand-block]");
+    const t = e.target.closest("[data-view-photo],[data-view-upload],[data-view],[data-open],[data-back],[data-toggle-article],[data-toggle-photo],[data-share-photo],[data-share-article],[data-del-upload],[data-close-lightbox],[data-expand-block],[data-share-board]");
     if (!t) return;
 
     if (t.dataset.expandBlock) {
@@ -863,6 +849,12 @@
     }
     if (t.dataset.shareArticle) {
       shareArticle(t.dataset.shareArticle);
+      return;
+    }
+    if (t.hasAttribute("data-share-board")) {
+      const sharedId = sharedArticleId();
+      if (sharedId && getCase(sharedId)) shareArticle(sharedId);
+      else shareBoard();
       return;
     }
     if (t.dataset.delUpload) {
