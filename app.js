@@ -9,7 +9,7 @@
   let DATA = { studio: "", title: "", cases: [] };
   /** @type {State} */
   let state = {
-    view: "daily",
+    view: "collection",
     detailId: null,
     articles: {},
     photos: {},
@@ -122,6 +122,11 @@
 
   function thumbUrl(caseId) {
     return "img/thumbs/" + caseId + ".webp";
+  }
+
+  function gridUrl(caseId, file) {
+    const g = (window.IMAGE_GRID || {})[caseId] || {};
+    return g[file] || photoDataUrl(caseId, file);
   }
 
   function imgTag(caseId, file, alt, useThumb) {
@@ -565,10 +570,6 @@
   function setView(view) {
     state.view = view;
     state.detailId = null;
-    $("#tab-daily").setAttribute("aria-selected", view === "daily" ? "true" : "false");
-    $("#tab-collection").setAttribute("aria-selected", view === "collection" ? "true" : "false");
-    $("#toolbar-daily").classList.toggle("hidden", view !== "daily");
-    $("#toolbar-collection").classList.toggle("hidden", view !== "collection");
     render();
   }
 
@@ -665,17 +666,31 @@
       <div class="photo-list">${photos}</div>`;
   }
 
-  async function renderCollection() {
-    const articleIds = DATA.cases.filter((c) => isArticleCollected(c.id));
-    const photoEntries = [];
-    for (const [k, v] of Object.entries(state.photos)) {
-      if (!v) continue;
-      const [caseId, file] = k.split("::");
-      const c = getCase(caseId);
-      if (!c) continue;
-      if (isArticleCollected(caseId)) continue; // avoid duplicate display under singles
-      photoEntries.push({ caseId, file, c });
+  function collectedGroups() {
+    const groups = [];
+    for (const c of DATA.cases) {
+      const files = [];
+      if (isArticleCollected(c.id)) {
+        files.push(...c.photos);
+      } else {
+        for (const f of c.photos) {
+          if (isPhotoCollected(c.id, f)) files.push(f);
+        }
+      }
+      if (files.length) groups.push({ kind: "case", case: c, files });
     }
+    return groups;
+  }
+
+  function galleryImage(caseId, file, index) {
+    const src = gridUrl(caseId, file);
+    return `<button type="button" class="gallery-item" data-view-photo="${esc(caseId)}" data-file="${esc(file)}" data-index="${index}">
+      <img src="${esc(src)}" alt="" loading="lazy" decoding="async" />
+    </button>`;
+  }
+
+  async function renderCollection() {
+    const groups = collectedGroups();
     let uploads = [];
     try {
       uploads = await listUploads();
@@ -684,78 +699,69 @@
     }
 
     let html = "";
-    html += `<section class="collection-section"><h2>整篇收藏（${articleIds.length}）</h2>`;
-    if (!articleIds.length) {
-      html += `<div class="empty">还没有整篇收藏。去「每日案例」点「整篇收藏」。</div>`;
-    } else {
-      html += `<div class="case-grid">`;
-      for (const c of articleIds) {
-                html += `
-          <article class="case-card">
-            <div class="thumb" data-open="${esc(c.id)}">${c.photos[0] ? imgTag(c.id, c.photos[0], "", true) : ""}</div>
-            <div class="body">
-              <h2 data-open="${esc(c.id)}">${esc(c.title)}</h2>
-              <p class="meta">${esc(c.date)} · ${c.photos.length} 张 · ${esc(c.location)}</p>
-              <div class="card-actions">
-                <button type="button" class="btn sm collected" data-toggle-article="${esc(c.id)}">已收藏</button>
-                <button type="button" class="btn ghost sm" data-share-article="${esc(c.id)}">分享这篇</button>
-                <button type="button" class="btn ghost sm" data-open="${esc(c.id)}">打开</button>
-              </div>
-            </div>
-          </article>`;
-      }
-      html += `</div>`;
+    for (const g of groups) {
+      html += `<section class="project-block">`;
+      html += `<div class="project-grid">`;
+      g.files.forEach((f, i) => {
+        html += galleryImage(g.case.id, f, i);
+      });
+      html += `</div></section>`;
     }
-    html += `</section>`;
-
-    html += `<section class="collection-section"><h2>单张收藏（${photoEntries.length}）</h2>`;
-    if (!photoEntries.length) {
-      html += `<div class="empty">还没有单独收藏的图。打开案例后点「收藏这张」。</div>`;
-    } else {
-      html += `<div class="photo-grid">`;
-      for (const p of photoEntries) {
-        html += `
-          <div class="photo-tile">
-            <div class="frame">${imgTag(p.caseId, p.file, "")}</div>
-            <div class="cap">
-              <span>所属：${esc(p.c.title)}</span>
-              <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                <button type="button" class="btn sm collected" data-toggle-photo="${esc(p.caseId)}" data-file="${esc(p.file)}">已收藏这张</button>
-                <button type="button" class="btn ghost sm" data-share-photo="${esc(p.caseId)}" data-file="${esc(p.file)}">分享这张</button>
-              </div>
-            </div>
-          </div>`;
-      }
-      html += `</div>`;
-    }
-    html += `</section>`;
-
-    html += `<section class="collection-section"><h2>本机加入的灵感（${uploads.length}）</h2>`;
-    if (!uploads.length) {
-      html += `<div class="empty">点「加入灵感」，从本机选一张喜欢的图放进来。</div>`;
-    } else {
-      html += `<div class="photo-grid">`;
+    if (uploads.length) {
+      html += `<section class="project-block"><div class="project-grid">`;
       for (const u of uploads) {
         const url = URL.createObjectURL(u.blob);
-        html += `
-          <div class="photo-tile" data-upload="${esc(u.id)}">
-            <div class="frame"><img src="${url}" alt="" /></div>
-            <div class="cap">
-              <span>${esc(u.name)}</span>
-              <button type="button" class="btn ghost sm" data-del-upload="${esc(u.id)}">移除</button>
-            </div>
-          </div>`;
+        html += `<button type="button" class="gallery-item" data-view-upload="${esc(u.id)}">
+          <img src="${url}" alt="" loading="lazy" decoding="async" />
+        </button>`;
       }
-      html += `</div>`;
+      html += `</div></section>`;
     }
-    html += `</section>`;
-
     app.innerHTML = html;
+  }
+
+  function caseTextHtml(c, file) {
+    const bits = [
+      c.location,
+      c.designer,
+      c.area,
+      c.photographer ? "摄影 " + c.photographer : "",
+    ].filter(Boolean);
+    const num = file && c.photos ? c.photos.indexOf(file) : -1;
+    const numLabel = num >= 0 ? String(num + 1).padStart(2, "0") : "";
+    return `
+      <p class="lb-kicker">${esc(numLabel)}</p>
+      <h2>${esc(c.title || "")}</h2>
+      <p class="lb-meta">${esc(bits.join(" · "))}</p>
+      ${c.text ? `<p class="lb-body">${esc(c.text)}</p>` : ""}
+      ${c.url ? `<p class="lb-link"><a href="${esc(c.url)}" target="_blank" rel="noopener">原文链接</a></p>` : ""}
+      <div class="lb-actions">
+        <button type="button" class="btn ghost sm" data-share-photo="${esc(c.id)}" data-file="${esc(file)}">分享这张</button>
+        <button type="button" class="btn ghost sm" data-share-article="${esc(c.id)}">分享这篇</button>
+      </div>`;
+  }
+
+  function openLightbox(src, textHtml) {
+    const box = $("#lightbox");
+    const img = $("#lightbox-img");
+    const text = $("#lightbox-text");
+    img.src = src;
+    text.innerHTML = textHtml || "";
+    box.classList.remove("hidden");
+    document.body.classList.add("lb-open");
+  }
+
+  function closeLightbox() {
+    const box = $("#lightbox");
+    box.classList.add("hidden");
+    document.body.classList.remove("lb-open");
+    $("#lightbox-img").removeAttribute("src");
   }
 
   let renderSeq = 0;
   async function render() {
     const seq = ++renderSeq;
+    state.view = "collection";
     if (state.view === "collection") {
       // 单张收藏可能不是封面图，需要该案例的完整图片数据
       const ids = new Set();
@@ -786,9 +792,21 @@
   }
 
   function onClick(e) {
-    const t = e.target.closest("[data-view],[data-open],[data-back],[data-toggle-article],[data-toggle-photo],[data-share-photo],[data-share-article],[data-del-upload]");
+    const t = e.target.closest("[data-view-photo],[data-view-upload],[data-view],[data-open],[data-back],[data-toggle-article],[data-toggle-photo],[data-share-photo],[data-share-article],[data-del-upload],[data-close-lightbox]");
     if (!t) return;
 
+    if (t.dataset.viewPhoto) {
+      const c = getCase(t.dataset.viewPhoto);
+      const file = t.dataset.file;
+      const src = photoDataUrl(t.dataset.viewPhoto, file);
+      openLightbox(src, c ? caseTextHtml(c, file) : "");
+      return;
+    }
+    if (t.dataset.viewUpload) {
+      const img = t.querySelector("img");
+      openLightbox(img ? img.src : "", "");
+      return;
+    }
     if (t.dataset.view) {
       setView(t.dataset.view);
       return;
@@ -843,14 +861,14 @@
     loadState();
 
     document.addEventListener("click", onClick);
-    $("#btn-share-board").addEventListener("click", () => shareBoard());
-    const fileInput = $("#file-inspiration");
-    const pick = () => fileInput.click();
-    $("#btn-add-inspiration").addEventListener("click", pick);
-    $("#btn-add-inspiration-2").addEventListener("click", pick);
-    fileInput.addEventListener("change", () => {
-      onFilesSelected(fileInput.files);
-      fileInput.value = "";
+    const closeBtn = $("#lightbox-close");
+    if (closeBtn) closeBtn.addEventListener("click", closeLightbox);
+    const box = $("#lightbox");
+    if (box) box.addEventListener("click", (e) => {
+      if (e.target === box) closeLightbox();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeLightbox();
     });
 
     render();
