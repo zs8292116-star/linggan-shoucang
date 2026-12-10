@@ -1,8 +1,37 @@
 {
   "studio": "开云空间设计",
   "title": "灵感收藏",
-  "updated": "2026-12-09",
+  "updated": "2026-12-10",
   "cases": [
+    {
+      "id": "2026-12-10-fabron",
+      "date": "2026-12-10",
+      "title": "Fabron Apartment",
+      "location": "法国尼斯",
+      "designer": "Continentale",
+      "url": "https://www.yellowtrace.com.au/continentale-fabron-apartment-nice-residential-renovation/",
+      "text": "1980 年代的公寓，几乎每道内墙都是承重墙，平面动不了，设计就把墙面、地面和顶角当成主要手段：镜面、条纹、圆形和细线把原本割裂的房间串成斜向视线。客厅朝海湾一侧是独立的杏色板，朝花园一侧收成深绿柜体横带；小房间用地面条纹和红色顶线收边，卫生间整面红色条纹加球形灯。承重墙拆不了的时候，可以用饰面分色、镜面和踢脚、顶线把空间重新分层。",
+      "area": "80㎡",
+      "photographer": "Francisco Ascensão",
+      "photos": [
+        "01-entrance.jpg",
+        "02-entrance-mirror.jpg",
+        "03-corridor.jpg",
+        "04-striped-hall.jpg",
+        "05-living-terrace.jpg",
+        "06-living-mirror-door.jpg",
+        "07-kitchen.jpg",
+        "08-kitchen-partition.jpg",
+        "09-bedroom.jpg",
+        "10-door-frame-detail.jpg",
+        "11-corner-line-detail.jpg",
+        "12-bathroom.jpg"
+      ],
+      "defaultCollected": true,
+      "longShare": null,
+      "scope": "whole",
+      "source": "daily-push"
+    },
     {
       "id": "2026-12-09-jiang-deng-lu",
       "date": "2026-12-09",
