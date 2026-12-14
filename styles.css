@@ -253,8 +253,22 @@ main#app {
   --block-c: #e3dfe7; /* 灰紫色 */
 }
 .project-grid {
-  column-count: 3;
-  column-gap: 3px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+/* 按行两端对齐：同一行照片等高，宽度按各自比例分配，铺满色块宽度 */
+.justified-row {
+  display: flex;
+  gap: 3px;
+  width: 100%;
+}
+.justified-row .gallery-item {
+  flex: 0 0 auto;
+  min-width: 0;
+}
+.gallery-item img {
+  aspect-ratio: var(--ar, auto);
 }
 .gallery-item {
   display: block;
@@ -273,7 +287,6 @@ main#app {
 @media (max-width: 720px) {
   main#app { padding-left: 8px; padding-right: 8px; }
   .project-block { padding: 3px; margin-bottom: 8px; }
-  .project-grid { column-count: 2; column-gap: 3px; }
   .gallery-item { margin-bottom: 3px; }
 }
 

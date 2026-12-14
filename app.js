@@ -644,7 +644,7 @@
   function galleryImage(caseId, file, index, extra) {
     const src = gridUrl(caseId, file);
     return `<button type="button" class="gallery-item${extra ? " is-extra" : ""}" data-view-photo="${esc(caseId)}" data-file="${esc(file)}" data-index="${index}">
-      <img src="${esc(src)}" alt="" loading="lazy" decoding="async" />
+      <img src="${esc(src)}"${dimAttrs(src)} alt="" loading="lazy" decoding="async" />
     </button>`;
   }
 
@@ -665,6 +665,125 @@
     return html;
   }
 
+
+  // ---------- 按行两端对齐排版：每个项目色块内部照片排满，不留底色空白 ----------
+  const GAP = 3;
+
+  function dimOf(src) {
+    const d = (window.IMAGE_DIMS || {})[src];
+    return d && d[0] > 0 && d[1] > 0 ? d : null;
+  }
+
+  function dimAttrs(src) {
+    const d = dimOf(src);
+    return d ? ` width="${d[0]}" height="${d[1]}" style="--ar:${d[0]}/${d[1]}"` : "";
+  }
+
+  function itemAspect(item) {
+    const img = item.querySelector("img");
+    if (!img) return 1;
+    const d = dimOf(img.getAttribute("src") || "");
+    if (d) return d[0] / d[1];
+    if (img.naturalWidth && img.naturalHeight) return img.naturalWidth / img.naturalHeight;
+    return 1;
+  }
+
+  // 把一组照片排进若干行；同一行等高，行宽铺满 W。最后一行不够时同样按比例放大到铺满。
+  function justifyRows(items, W, targetH) {
+    const rows = [];
+    let row = [];
+    let sum = 0;
+    for (const it of items) {
+      row.push(it);
+      sum += it.ar;
+      const rowW = sum * targetH + GAP * (row.length - 1);
+      if (rowW >= W) {
+        rows.push(row);
+        row = [];
+        sum = 0;
+      }
+    }
+    if (row.length) {
+      // 最后一行只差一点就满时，并入上一行，避免被放大得过高
+      const prev = rows[rows.length - 1];
+      if (prev) {
+        const all = prev.concat(row);
+        const allSum = all.reduce((a, it) => a + it.ar, 0);
+        const hAll = (W - GAP * (all.length - 1)) / allSum;
+        if (hAll >= targetH * 0.62) {
+          rows[rows.length - 1] = all;
+          row = [];
+        }
+      }
+      if (row.length) rows.push(row);
+    }
+    return rows;
+  }
+
+  function blockItemsInOrder(grid) {
+    const items = Array.from(grid.querySelectorAll(".gallery-item"));
+    items.sort((a, b) => (Number(a.dataset.order || 0) - Number(b.dataset.order || 0)));
+    return items;
+  }
+
+  function layoutGrid(grid) {
+    const block = grid.closest(".project-block");
+    const expanded = !block || block.classList.contains("is-expanded");
+    const all = blockItemsInOrder(grid);
+    all.forEach((it, i) => { if (it.dataset.order === undefined) it.dataset.order = String(i); });
+    const visible = all.filter((it) => expanded || !it.classList.contains("is-extra"));
+    const hidden = all.filter((it) => !(expanded || !it.classList.contains("is-extra")));
+    const W = grid.clientWidth;
+    if (!W || !visible.length) return;
+    const mobile = window.matchMedia("(max-width: 720px)").matches;
+    const targetH = mobile
+      ? Math.max(120, Math.min(240, W * 0.62))
+      : Math.max(180, Math.min(340, W * 0.25));
+    const rows = justifyRows(visible.map((el) => ({ el, ar: itemAspect(el) })), W, targetH);
+    const frag = document.createDocumentFragment();
+    for (const row of rows) {
+      const div = document.createElement("div");
+      div.className = "justified-row";
+      const avail = W - GAP * (row.length - 1);
+      const sum = row.reduce((a, it) => a + it.ar, 0);
+      const h = avail / sum;
+      let used = 0;
+      row.forEach((it, i) => {
+        let w = i === row.length - 1 ? avail - used : Math.round(it.ar * h * 100) / 100;
+        used += w;
+        it.el.style.width = w + "px";
+        it.el.style.flex = "0 0 " + w + "px";
+        div.appendChild(it.el);
+      });
+      frag.appendChild(div);
+    }
+    for (const it of hidden) {
+      it.style.width = "";
+      it.style.flex = "";
+      frag.appendChild(it);
+    }
+    grid.replaceChildren(frag);
+    grid.dataset.layoutWidth = String(W);
+  }
+
+  function layoutAllGrids() {
+    document.querySelectorAll(".project-grid").forEach(layoutGrid);
+  }
+
+  let layoutRaf = 0;
+  function scheduleLayout() {
+    cancelAnimationFrame(layoutRaf);
+    layoutRaf = requestAnimationFrame(layoutAllGrids);
+  }
+  window.addEventListener("resize", scheduleLayout);
+  // 没有预设尺寸的图（如本机上传的灵感）加载后再排一次
+  document.addEventListener("load", (e) => {
+    const img = e.target;
+    if (img && img.tagName === "IMG" && img.closest && img.closest(".project-grid") && !dimOf(img.getAttribute("src") || "")) {
+      scheduleLayout();
+    }
+  }, true);
+
   // 分享出去的单篇页面：?article=<caseId>。只显示这一篇的图片，文字仍只在点开图片后显示
   function sharedArticleId() {
     try {
@@ -684,6 +803,7 @@
     }
     document.title = (c.title || "灵感收藏") + " · 灵感收藏";
     app.innerHTML = projectBlockHtml(c, c.photos.slice(), true);
+    layoutAllGrids();
   }
 
   async function renderCollection() {
@@ -710,6 +830,7 @@
       html += `</div></section>`;
     }
     app.innerHTML = html;
+    layoutAllGrids();
   }
 
   function caseTextHtml(c, file) {
@@ -802,6 +923,8 @@
         sec.classList.toggle("is-expanded", expand);
         t.setAttribute("aria-expanded", expand ? "true" : "false");
         t.textContent = expand ? "收起" : "查看更多";
+        const grid = sec && sec.querySelector(".project-grid");
+        if (grid) layoutGrid(grid);
         if (!expand) {
           // 收起后如果区块顶部跑到视口上方，滚回到区块开头
           const r = sec.getBoundingClientRect();
