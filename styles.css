@@ -415,3 +415,55 @@ body.lb-open { overflow: hidden; }
 }
 .header-share:hover { color: var(--ink); border-bottom-color: var(--ink); }
 .empty a { color: var(--ink); }
+
+/* 大图左右切换：左右按钮、序号；手指/鼠标拖动换图 */
+.lightbox-stage { position: relative; touch-action: pan-y; }
+.lightbox-stage img {
+  -webkit-user-drag: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grab;
+  will-change: transform;
+}
+.lightbox-stage.is-dragging img { cursor: grabbing; transition: none; }
+.lightbox-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 3;
+  width: 46px;
+  height: 64px;
+  appearance: none;
+  border: 1px solid rgba(246,241,232,0.35);
+  background: rgba(20,18,15,0.45);
+  color: #f6f1e8;
+  font-size: 34px;
+  line-height: 1;
+  padding: 0 0 4px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.lightbox-nav:hover { background: rgba(246,241,232,0.18); }
+.lightbox-prev { left: 12px; }
+.lightbox-next { right: 12px; }
+.lightbox-nav.hidden { display: none !important; }
+.lightbox-counter {
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  color: rgba(246,241,232,0.7);
+  pointer-events: none;
+  white-space: nowrap;
+}
+.lightbox-counter:empty { display: none; }
+@media (max-width: 800px) {
+  .lightbox-nav { width: 38px; height: 52px; font-size: 28px; }
+  .lightbox-prev { left: 4px; }
+  .lightbox-next { right: 4px; }
+  .lightbox-counter { bottom: 4px; }
+}

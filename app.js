@@ -827,9 +827,17 @@
     const pads = blocks.map(blockPadX);
     const avail = W - gap - pads[0] - pads[1];
     const sum = ars[0] + ars[1];
-    const h = avail / sum;
+    let h = avail / sum;
+    // 电脑端：两张单图并排时不拉满整行，高度接近上面各项目预览行的照片（可略大一点）；
+    // 色块跟着照片收窄，右侧露出页面底色。手机（<=720px）保持原来的并排铺满。
+    const mobile = window.matchMedia("(max-width: 720px)").matches;
+    if (!mobile) {
+      const t = Math.max(180, Math.min(340, W * 0.25));
+      h = Math.min(h, Math.round(t));
+    }
     const w0 = Math.round(ars[0] * h * 100) / 100;
-    const imgW = [w0, avail - w0];
+    // 第二张按同一高度和自身比例定宽；铺满整行时与 avail - w0 相同，缩小后不会被拉宽
+    const imgW = [w0, Math.round(ars[1] * h * 100) / 100];
     blocks.forEach((b, k) => {
       b.style.width = (imgW[k] + pads[k]) + "px";
       b.style.flex = "0 0 " + (imgW[k] + pads[k]) + "px";
@@ -976,21 +984,162 @@
       </div>`;
   }
 
-  function openLightbox(src, textHtml) {
-    const box = $("#lightbox");
+  // ---------- 大图左右滑看 ----------
+  // lbList：当前可左右切换的图片序列；lbIndex：当前第几张。到头循环（最后一张再往后回到第一张）。
+  let lbList = [];
+  let lbIndex = 0;
+  let lbReturnFocus = null;
+
+  function lbPhotoEntry(caseId, file) {
+    const c = getCase(caseId);
+    return { src: photoDataUrl(caseId, file), html: c ? caseTextHtml(c, file) : "", caseId, file };
+  }
+
+  // 墙上一个项目色块里收藏的全部照片（含「查看更多」里没展开的），按原顺序
+  function lbBlockEntries(block) {
+    const items = blockItemsInOrder(block.querySelector(".project-grid") || block);
+    const out = [];
+    for (const it of items) {
+      if (it.dataset.viewPhoto) {
+        out.push(lbPhotoEntry(it.dataset.viewPhoto, it.dataset.file));
+      } else if (it.dataset.viewUpload) {
+        const img = it.querySelector("img");
+        out.push({ src: img ? img.src : "", html: "", upload: it.dataset.viewUpload });
+      }
+    }
+    return out;
+  }
+
+  function lbSame(a, b) {
+    if (a.upload || b.upload) return a.upload && a.upload === b.upload;
+    return a.caseId === b.caseId && a.file === b.file;
+  }
+
+  // 打开某张图时决定左右滑的范围：
+  // - 同一项目收藏了多张：在该项目的全部照片里滑（包括预览没展开的）
+  // - 只有一张的收藏（如单张外部灵感）：在整面收藏墙的图片里滑，可滑到相邻的收藏图片
+  function lbBuildList(target) {
+    const block = target.closest(".project-block");
+    if (!block) return { list: [], index: 0 };
+    const own = lbBlockEntries(block);
+    const key = target.dataset.viewPhoto
+      ? { caseId: target.dataset.viewPhoto, file: target.dataset.file }
+      : { upload: target.dataset.viewUpload };
+    if (own.length > 1) {
+      const idx = Math.max(0, own.findIndex((e) => lbSame(e, key)));
+      return { list: own, index: idx };
+    }
+    const wall = [];
+    app.querySelectorAll(".project-block").forEach((b) => wall.push(...lbBlockEntries(b)));
+    const idx = Math.max(0, wall.findIndex((e) => lbSame(e, key)));
+    return { list: wall, index: idx };
+  }
+
+  function lbRender(offsetPx) {
     const img = $("#lightbox-img");
     const text = $("#lightbox-text");
-    img.src = src;
-    text.innerHTML = textHtml || "";
+    const cur = lbList[lbIndex];
+    if (!cur) return;
+    if (img.getAttribute("src") !== cur.src) img.src = cur.src || "";
+    text.innerHTML = cur.html || "";
+    text.scrollTop = 0;
+    const multi = lbList.length > 1;
+    $("#lightbox-prev").classList.toggle("hidden", !multi);
+    $("#lightbox-next").classList.toggle("hidden", !multi);
+    $("#lightbox-counter").textContent = multi ? (lbIndex + 1) + " / " + lbList.length : "";
+    img.style.transform = offsetPx ? "translateX(" + offsetPx + "px)" : "";
+    // 预加载相邻两张
+    if (multi) {
+      for (const d of [-1, 1]) {
+        const e = lbList[(lbIndex + d + lbList.length) % lbList.length];
+        if (e && e.src) { const pre = new Image(); pre.src = e.src; }
+      }
+    }
+  }
+
+  function lbStep(dir) {
+    if (lbList.length < 2) { lbRender(0); return; }
+    lbIndex = (lbIndex + dir + lbList.length) % lbList.length;
+    lbRender(0);
+  }
+
+  function openLightbox(src, textHtml, list, index) {
+    const box = $("#lightbox");
+    lbReturnFocus = document.activeElement;
+    if (list && list.length) {
+      lbList = list;
+      lbIndex = index || 0;
+    } else {
+      lbList = [{ src, html: textHtml || "" }];
+      lbIndex = 0;
+    }
+    lbRender(0);
     box.classList.remove("hidden");
     document.body.classList.add("lb-open");
   }
+
+  function lbIsOpen() {
+    return !$("#lightbox").classList.contains("hidden");
+  }
+
+  // 手指左右滑 / 鼠标拖动左右滑
+  function lbBindSwipe() {
+    const stage = $("#lightbox-stage");
+    if (!stage) return;
+    let active = false, pid = null, sx = 0, sy = 0, dx = 0, moved = false, horizontal = null, t0 = 0;
+    stage.addEventListener("pointerdown", (e) => {
+      if (e.target.closest(".lightbox-nav")) return;
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      active = true; pid = e.pointerId; sx = e.clientX; sy = e.clientY; dx = 0;
+      moved = false; horizontal = null; t0 = Date.now();
+      try { stage.setPointerCapture(pid); } catch (err) {}
+    });
+    stage.addEventListener("pointermove", (e) => {
+      if (!active || e.pointerId !== pid) return;
+      dx = e.clientX - sx;
+      const dy = e.clientY - sy;
+      if (horizontal === null && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) {
+        horizontal = Math.abs(dx) > Math.abs(dy);
+        if (horizontal) stage.classList.add("is-dragging");
+      }
+      if (horizontal) {
+        moved = true;
+        if (lbList.length > 1) $("#lightbox-img").style.transform = "translateX(" + dx * 0.6 + "px)";
+      }
+    });
+    const finish = (e) => {
+      if (!active || (e && e.pointerId !== pid)) return;
+      active = false;
+      stage.classList.remove("is-dragging");
+      try { stage.releasePointerCapture(pid); } catch (err) {}
+      const dt = Date.now() - t0;
+      const threshold = Math.min(80, Math.max(40, stage.clientWidth * 0.12));
+      if (horizontal && lbList.length > 1 && (Math.abs(dx) >= threshold || (Math.abs(dx) >= 24 && dt < 300))) {
+        lbSuppressClickUntil = Date.now() + 400;
+        lbStep(dx < 0 ? 1 : -1); // 向左滑 → 下一张；向右滑 → 上一张
+      } else {
+        if (moved) lbSuppressClickUntil = Date.now() + 400;
+        lbRender(0);
+      }
+    };
+    stage.addEventListener("pointerup", finish);
+    stage.addEventListener("pointercancel", finish);
+    stage.addEventListener("dragstart", (e) => e.preventDefault());
+  }
+  let lbSuppressClickUntil = 0;
 
   function closeLightbox() {
     const box = $("#lightbox");
     box.classList.add("hidden");
     document.body.classList.remove("lb-open");
     $("#lightbox-img").removeAttribute("src");
+    $("#lightbox-img").style.transform = "";
+    lbList = [];
+    lbIndex = 0;
+    if (lbReturnFocus && lbReturnFocus.focus && document.contains(lbReturnFocus)) {
+      try { lbReturnFocus.focus({ preventScroll: true }); } catch (err) {}
+    }
+    lbReturnFocus = null;
   }
 
   let renderSeq = 0;
@@ -1059,12 +1208,14 @@
       const c = getCase(t.dataset.viewPhoto);
       const file = t.dataset.file;
       const src = photoDataUrl(t.dataset.viewPhoto, file);
-      openLightbox(src, c ? caseTextHtml(c, file) : "");
+      const nav = lbBuildList(t);
+      openLightbox(src, c ? caseTextHtml(c, file) : "", nav.list, nav.index);
       return;
     }
     if (t.dataset.viewUpload) {
       const img = t.querySelector("img");
-      openLightbox(img ? img.src : "", "");
+      const nav = lbBuildList(t);
+      openLightbox(img ? img.src : "", "", nav.list, nav.index);
       return;
     }
     if (t.dataset.view) {
@@ -1131,10 +1282,19 @@
     if (closeBtn) closeBtn.addEventListener("click", closeLightbox);
     const box = $("#lightbox");
     if (box) box.addEventListener("click", (e) => {
+      if (Date.now() < lbSuppressClickUntil) return;
       if (e.target === box) closeLightbox();
     });
+    const prevBtn = $("#lightbox-prev");
+    const nextBtn = $("#lightbox-next");
+    if (prevBtn) prevBtn.addEventListener("click", () => lbStep(-1));
+    if (nextBtn) nextBtn.addEventListener("click", () => lbStep(1));
+    lbBindSwipe();
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") closeLightbox();
+      if (e.key === "Escape") { closeLightbox(); return; }
+      if (!lbIsOpen()) return;
+      if (e.key === "ArrowLeft") { e.preventDefault(); lbStep(-1); }
+      else if (e.key === "ArrowRight") { e.preventDefault(); lbStep(1); }
     });
 
     render();
