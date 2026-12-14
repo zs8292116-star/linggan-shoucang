@@ -235,23 +235,31 @@ main#app {
   padding: 18px 16px 48px;
 }
 .project-block {
-  margin: 0 0 28px;
-  padding: 0 0 28px;
-  border-bottom: 1px solid var(--line);
+  margin: 0 0 10px;
+  padding: 4px;
+  border-bottom: 0;
+  /* 每个项目一块浅色底，用来区分是不是同一个项目；相邻项目颜色不同 */
+  background: var(--block-a);
 }
 .project-block:last-child {
-  border-bottom: 0;
   margin-bottom: 0;
-  padding-bottom: 0;
+}
+.project-block:nth-child(3n+1) { background: var(--block-a); }
+.project-block:nth-child(3n+2) { background: var(--block-b); }
+.project-block:nth-child(3n+3) { background: var(--block-c); }
+:root {
+  --block-a: #eae2d2; /* 暖沙色 */
+  --block-b: #dde3e0; /* 灰绿色 */
+  --block-c: #e3dfe7; /* 灰紫色 */
 }
 .project-grid {
   column-count: 3;
-  column-gap: 8px;
+  column-gap: 3px;
 }
 .gallery-item {
   display: block;
   width: 100%;
-  margin: 0 0 8px;
+  margin: 0 0 3px;
   padding: 0;
   border: 0;
   background: transparent;
@@ -263,8 +271,10 @@ main#app {
   height: auto;
 }
 @media (max-width: 720px) {
-  .project-grid { column-count: 2; column-gap: 6px; }
-  .gallery-item { margin-bottom: 6px; }
+  main#app { padding-left: 8px; padding-right: 8px; }
+  .project-block { padding: 3px; margin-bottom: 8px; }
+  .project-grid { column-count: 2; column-gap: 3px; }
+  .gallery-item { margin-bottom: 3px; }
 }
 
 body.lb-open { overflow: hidden; }
@@ -347,7 +357,8 @@ body.lb-open { overflow: hidden; }
 .project-more {
   display: flex;
   justify-content: center;
-  margin-top: 6px;
+  margin-top: 2px;
+  padding-bottom: 2px;
 }
 .more-toggle {
   appearance: none;
