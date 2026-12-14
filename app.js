@@ -688,36 +688,37 @@
     return 1;
   }
 
-  // 把一组照片排进若干行；同一行等高，行宽铺满 W。最后一行不够时同样按比例放大到铺满。
+  // 把一组照片排进若干行；同一行等高，行宽铺满 W。
+  // 用动态规划挑选分行方式，让各行高度尽量接近目标高度；
+  // 单独一张竖图占满整行会明显高于其他照片，这种情况额外罚分，尽量把它和旁边的照片放在同一行。
   function justifyRows(items, W, targetH) {
+    const n = items.length;
+    if (n <= 1) return n ? [items.slice()] : [];
+    const INF = Infinity;
+    const dp = new Array(n + 1).fill(INF);
+    const prev = new Array(n + 1).fill(-1);
+    dp[0] = 0;
+    for (let j = 1; j <= n; j++) {
+      let sum = 0;
+      for (let i = j - 1; i >= 0; i--) {
+        sum += items[i].ar;
+        const count = j - i;
+        const hh = (W - GAP * (count - 1)) / sum;
+        if (count > 1 && hh < targetH * 0.42) break;
+        let cost = dp[i] + Math.pow(hh / targetH - 1, 2) * count * (hh > targetH ? 2 : 1);
+        if (count === 1 && hh > targetH * 1.3) cost += 3;
+        if (cost < dp[j]) { dp[j] = cost; prev[j] = i; }
+      }
+    }
     const rows = [];
-    let row = [];
-    let sum = 0;
-    for (const it of items) {
-      row.push(it);
-      sum += it.ar;
-      const rowW = sum * targetH + GAP * (row.length - 1);
-      if (rowW >= W) {
-        rows.push(row);
-        row = [];
-        sum = 0;
-      }
+    let j = n;
+    while (j > 0) {
+      const i = prev[j];
+      if (i < 0) return [items.slice()];
+      rows.push(items.slice(i, j));
+      j = i;
     }
-    if (row.length) {
-      // 最后一行只差一点就满时，并入上一行，避免被放大得过高
-      const prev = rows[rows.length - 1];
-      if (prev) {
-        const all = prev.concat(row);
-        const allSum = all.reduce((a, it) => a + it.ar, 0);
-        const hAll = (W - GAP * (all.length - 1)) / allSum;
-        if (hAll >= targetH * 0.62) {
-          rows[rows.length - 1] = all;
-          row = [];
-        }
-      }
-      if (row.length) rows.push(row);
-    }
-    return rows;
+    return rows.reverse();
   }
 
   function blockItemsInOrder(grid) {
@@ -766,8 +767,127 @@
     grid.dataset.layoutWidth = String(W);
   }
 
+
+  // ---------- 收藏墙上的单张项目：两张相邻的单张并排放在同一行，各自保留自己的背景色 ----------
+  function isSingleBlock(el) {
+    return !!el && el.classList && el.classList.contains("project-block") &&
+      el.querySelectorAll(".gallery-item").length === 1;
+  }
+
+  function arrangeSingleBlocks() {
+    // 先还原上一次的分组（重新渲染时 innerHTML 已重建，这里主要防止重复调用）
+    app.querySelectorAll(".single-pair").forEach((pair) => {
+      Array.from(pair.children).forEach((b) => pair.before(b));
+      pair.remove();
+    });
+    app.querySelectorAll(".project-block.is-lone-single").forEach((b) => {
+      b.classList.remove("is-lone-single");
+      b.style.width = "";
+    });
+    // 背景色按项目顺序固定，避免并排后 nth-child 变化导致颜色改变
+    const blocks = Array.from(app.querySelectorAll(".project-block"));
+    blocks.forEach((b, i) => {
+      b.classList.remove("tone-0", "tone-1", "tone-2");
+      b.classList.add("tone-" + (i % 3));
+    });
+    if (sharedArticleId()) return;
+    let i = 0;
+    while (i < blocks.length) {
+      if (!isSingleBlock(blocks[i])) { i++; continue; }
+      let j = i;
+      while (j < blocks.length && isSingleBlock(blocks[j])) j++;
+      // [i, j) 是连续的单张项目
+      let k = i;
+      while (k + 1 < j) {
+        const wrap = document.createElement("div");
+        wrap.className = "single-pair";
+        blocks[k].before(wrap);
+        wrap.appendChild(blocks[k]);
+        wrap.appendChild(blocks[k + 1]);
+        k += 2;
+      }
+      if (k < j) blocks[k].classList.add("is-lone-single");
+      i = j;
+    }
+  }
+
+  function blockPadX(block) {
+    const cs = getComputedStyle(block);
+    return (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+  }
+
+  function layoutSinglePair(pair) {
+    const blocks = Array.from(pair.children).filter((b) => b.classList.contains("project-block"));
+    if (blocks.length !== 2) return;
+    const W = pair.clientWidth;
+    if (!W) return;
+    const gap = parseFloat(getComputedStyle(pair).columnGap) || 0;
+    const items = blocks.map((b) => b.querySelector(".gallery-item"));
+    const ars = items.map(itemAspect);
+    const pads = blocks.map(blockPadX);
+    const avail = W - gap - pads[0] - pads[1];
+    const sum = ars[0] + ars[1];
+    const h = avail / sum;
+    const w0 = Math.round(ars[0] * h * 100) / 100;
+    const imgW = [w0, avail - w0];
+    blocks.forEach((b, k) => {
+      b.style.width = (imgW[k] + pads[k]) + "px";
+      b.style.flex = "0 0 " + (imgW[k] + pads[k]) + "px";
+      const grid = b.querySelector(".project-grid");
+      const it = items[k];
+      if (!grid || !it) return;
+      let row = grid.querySelector(".justified-row");
+      if (!row) {
+        row = document.createElement("div");
+        row.className = "justified-row";
+      }
+      row.appendChild(it);
+      grid.replaceChildren(row);
+      it.style.width = imgW[k] + "px";
+      it.style.flex = "0 0 " + imgW[k] + "px";
+    });
+  }
+
+  // 只剩一张单张时：不拉成整页宽，按旁边照片差不多的大小显示；色块跟着照片收窄，旁边不留空底色
+  function layoutLoneSingle(block) {
+    const grid = block.querySelector(".project-grid");
+    const it = block.querySelector(".gallery-item");
+    if (!grid || !it) return;
+    block.style.width = "";
+    const full = grid.clientWidth;
+    if (!full) return;
+    const ar = itemAspect(it);
+    const mobile = window.matchMedia("(max-width: 720px)").matches;
+    let imgW;
+    if (mobile) {
+      imgW = (full - GAP) / 2; // 与手机上两列并排时一张照片的宽度相近
+    } else {
+      const t = max3(180, Math.min(340, full * 0.25));
+      imgW = Math.min(full, Math.max(full / 3, ar * t));
+    }
+    const pad = blockPadX(block);
+    block.style.width = Math.min(full + pad, imgW + pad) + "px";
+    let row = grid.querySelector(".justified-row");
+    if (!row) {
+      row = document.createElement("div");
+      row.className = "justified-row";
+    }
+    row.appendChild(it);
+    grid.replaceChildren(row);
+    it.style.width = "";
+    it.style.flex = "";
+  }
+
+  function max3(a, b) { return Math.max(a, b); }
+
   function layoutAllGrids() {
-    document.querySelectorAll(".project-grid").forEach(layoutGrid);
+    document.querySelectorAll(".project-grid").forEach((grid) => {
+      const block = grid.closest(".project-block");
+      if (block && (block.closest(".single-pair") || block.classList.contains("is-lone-single"))) return;
+      layoutGrid(grid);
+    });
+    app.querySelectorAll(".single-pair").forEach(layoutSinglePair);
+    app.querySelectorAll(".project-block.is-lone-single").forEach(layoutLoneSingle);
   }
 
   let layoutRaf = 0;
@@ -803,6 +923,7 @@
     }
     document.title = (c.title || "灵感收藏") + " · 灵感收藏";
     app.innerHTML = projectBlockHtml(c, c.photos.slice(), true);
+    arrangeSingleBlocks(); // 单篇分享页只给色块定色，不并排
     layoutAllGrids();
   }
 
@@ -830,6 +951,7 @@
       html += `</div></section>`;
     }
     app.innerHTML = html;
+    arrangeSingleBlocks();
     layoutAllGrids();
   }
 

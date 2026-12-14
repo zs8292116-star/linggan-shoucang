@@ -244,14 +244,28 @@ main#app {
 .project-block:last-child {
   margin-bottom: 0;
 }
-.project-block:nth-child(3n+1) { background: var(--block-a); }
-.project-block:nth-child(3n+2) { background: var(--block-b); }
-.project-block:nth-child(3n+3) { background: var(--block-c); }
+.project-block.tone-0 { background: var(--block-a); }
+.project-block.tone-1 { background: var(--block-b); }
+.project-block.tone-2 { background: var(--block-c); }
 :root {
   --block-a: #eae2d2; /* 暖沙色 */
   --block-b: #dde3e0; /* 灰绿色 */
   --block-c: #e3dfe7; /* 灰紫色 */
 }
+/* 两张单张项目并排：中间只留项目之间原来那种小间隔，整行铺满 */
+.single-pair {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0 0 10px;
+}
+.single-pair .project-block {
+  margin: 0;
+  min-width: 0;
+}
+.single-pair:last-child { margin-bottom: 0; }
+.project-block.is-lone-single { max-width: 100%; }
+
 .project-grid {
   display: flex;
   flex-direction: column;
@@ -287,6 +301,7 @@ main#app {
 @media (max-width: 720px) {
   main#app { padding-left: 8px; padding-right: 8px; }
   .project-block { padding: 3px; margin-bottom: 8px; }
+  .single-pair { gap: 8px; margin-bottom: 8px; }
   .gallery-item { margin-bottom: 3px; }
 }
 
