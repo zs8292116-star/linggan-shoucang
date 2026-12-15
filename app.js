@@ -786,9 +786,20 @@
     });
     // 背景色按项目顺序固定，避免并排后 nth-child 变化导致颜色改变
     const blocks = Array.from(app.querySelectorAll(".project-block"));
+    // 已有项目的底色固定下来，新收藏加到最上面时，下面各项目和两张外部灵感的颜色不变
+    const FIXED_TONES = {
+      "2026-12-15-jewel-box-apartment": 1,
+      "2026-12-14-sunset-apartment": 0,
+      "2026-12-14-varda-apartment": 1,
+      "2026-12-10-fabron": 2,
+      "2026-12-09-jiang-deng-lu": 0,
+      "2026-12-09-external-dining": 1,
+      "2026-12-09-external-entry": 2,
+    };
     blocks.forEach((b, i) => {
       b.classList.remove("tone-0", "tone-1", "tone-2");
-      b.classList.add("tone-" + (i % 3));
+      const fixed = FIXED_TONES[b.dataset.block];
+      b.classList.add("tone-" + (fixed === undefined ? i % 3 : fixed));
     });
     if (sharedArticleId()) return;
     let i = 0;
