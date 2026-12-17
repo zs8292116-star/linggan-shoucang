@@ -1,8 +1,26 @@
 {
   "studio": "开云空间设计",
   "title": "灵感收藏",
-  "updated": "2026-12-15",
+  "updated": "2026-12-17",
   "cases": [
+    {
+      "id": "2026-12-17-external-vanity",
+      "date": "2026-12-17",
+      "title": "外部灵感 · 洗手台",
+      "location": "",
+      "designer": "",
+      "url": "",
+      "text": "来源：用户从别处发来的图（外部灵感），仅收录这一张。",
+      "area": "",
+      "photographer": "",
+      "photos": [
+        "01-vanity.jpg"
+      ],
+      "defaultCollected": true,
+      "longShare": null,
+      "scope": "external",
+      "source": "external"
+    },
     {
       "id": "2026-12-15-external-wood",
       "date": "2026-12-15",
