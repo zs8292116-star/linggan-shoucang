@@ -4,6 +4,26 @@
   "updated": "2026-12-22",
   "cases": [
     {
+      "id": "2026-12-22-external-green-stone",
+      "date": "2026-12-22",
+      "title": "外部灵感 · 灰绿石材",
+      "location": "",
+      "designer": "",
+      "url": "",
+      "text": "来源：用户提供的三张外部灵感图，原项目及摄影师待确认。灰绿色石材以大块错缝拼接处理墙面，并通过同材厚门套与连续门洞组织空间层次；深绿墙面、碎石拼花地面与暖色灯光形成冷暖对比。仅收录指定三张，不作为开云原创项目。",
+      "area": "",
+      "photographer": "来源待核",
+      "photos": [
+        "01-stone-table-candle.jpg",
+        "02-stone-doorway-window.jpg",
+        "03-stone-arcade-terrazzo.jpg"
+      ],
+      "defaultCollected": true,
+      "longShare": null,
+      "scope": "external",
+      "source": "external"
+    },
+    {
       "id": "2026-12-22-villa-tugendhat",
       "date": "2026-12-22",
       "title": "图根哈特别墅（Villa Tugendhat）",
