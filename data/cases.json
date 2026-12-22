@@ -1,8 +1,28 @@
 {
   "studio": "开云空间设计",
   "title": "灵感收藏",
-  "updated": "2026-12-21",
+  "updated": "2026-12-22",
   "cases": [
+    {
+      "id": "2026-12-22-villa-tugendhat",
+      "date": "2026-12-22",
+      "title": "图根哈特别墅（Villa Tugendhat）",
+      "location": "捷克布尔诺",
+      "designer": "Ludwig Mies van der Rohe（密斯·凡·德·罗）",
+      "url": "https://archiv.tugendhat.eu/en/the-structure.html",
+      "text": "1930 年建成的经典住宅。自由平面通过玛瑙石隔墙与曲面乌木墙划分会客和餐饮区域，细钢柱与通高玻璃让室内视线连续，并将庭园景观引入生活空间。可以借鉴用独立材质墙代替封闭隔墙的做法，以及钢柱、石材和玻璃之间的收口处理。此收藏收录本次分享的三张实拍，未增加其他图片。摄影：客厅 Mike Duchstein（https://commons.wikimedia.org/wiki/File:Villa_Tugendhat_Haus_house_Brno_Br%C3%BCnn_Bauhaus_classic_living_room_MD284.jpg）；窗边与金属柱细部 Petr1987（https://commons.wikimedia.org/wiki/File:Vila_Tugendhat_interior_Dvorak.jpg、https://commons.wikimedia.org/wiki/File:Vila_Tugendhat_interior_Dvorak2.jpg）。图片许可 CC BY-SA 4.0（https://creativecommons.org/licenses/by-sa/4.0/），仅缩放及转 WebP，衍生图沿用同一许可。",
+      "area": "",
+      "photographer": "Mike Duchstein / Petr1987（CC BY-SA 4.0）",
+      "photos": [
+        "01-living-onyx-wall.jpg",
+        "02-window-garden.jpg",
+        "03-metal-column-detail.jpg"
+      ],
+      "defaultCollected": true,
+      "longShare": null,
+      "scope": "whole",
+      "source": "daily-push"
+    },
     {
       "id": "2026-12-21-ndrx-apartment",
       "date": "2026-12-21",
