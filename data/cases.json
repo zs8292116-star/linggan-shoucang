@@ -1,8 +1,30 @@
 {
   "studio": "开云空间设计",
   "title": "灵感收藏",
-  "updated": "2026-12-22",
+  "updated": "2026-12-23",
   "cases": [
+    {
+      "id": "2026-12-23-a-light-addition",
+      "date": "2026-12-23",
+      "title": "轻盈加建（A Light Addition）",
+      "location": "澳大利亚墨尔本 St Kilda East",
+      "designer": "Office MI—JI",
+      "url": "https://www.gooood.cn/a-light-addition-by-office-mi-ji.htm",
+      "text": "这次改造利用业主在 2006 年预先装好的钢结构，在原单层联排住宅上加建出两间卧室、一间浴室和屋顶花园。底层只新增一根立柱来支撑新楼层，拆除很少。上层外墙用 U 型玻璃，沿 2.4 米的基准线布置，透光但不透明，既能引入全天和四季的光线，又减少邻里之间的视线干扰；局部平开窗则保留可控的对外视野。门、定制木作和设备也集中对齐在这条标高线上，收口很干净。室内外用了小波纹金属板、可弯曲胶合板和木丝板，造价克制，质感也利落。中央开放楼梯架在既有厨房柜体上方，倾斜顶棚上的天窗把光线引到底层公共区。此收藏仅收录用户选出的 5 张实拍：弧形洗手间洗手盆、弧形洗手间全景、高窗下的浴室浴缸、卧室床与壁灯及金属书架、卧室木衣柜与金属隔墙。",
+      "area": "",
+      "photographer": "Ben Hosking",
+      "photos": [
+        "01-upper-curved-washroom-sink.jpg",
+        "02-upper-curved-washroom-wide.jpg",
+        "03-upper-bathroom-tub-clerestory.jpg",
+        "04-upper-bedroom-bed-wall-lamp-shelf.jpg",
+        "05-upper-bedroom-bed-partition.jpg"
+      ],
+      "defaultCollected": true,
+      "longShare": null,
+      "scope": "whole",
+      "source": "daily-push"
+    },
     {
       "id": "2026-12-22-external-green-stone",
       "date": "2026-12-22",

@@ -788,6 +788,7 @@
     const blocks = Array.from(app.querySelectorAll(".project-block"));
     // 已有项目的底色固定下来，新收藏加到最上面时，下面各项目和两张外部灵感的颜色不变
     const FIXED_TONES = {
+      "2026-12-23-a-light-addition": 1,
       "2026-12-22-external-green-stone": 2,
       "2026-12-22-villa-tugendhat": 0,
       "2026-12-21-ndrx-apartment": 2,
