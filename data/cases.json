@@ -1,8 +1,29 @@
 {
   "studio": "开云空间设计",
   "title": "灵感收藏",
-  "updated": "2026-12-23",
+  "updated": "2026-12-25",
   "cases": [
+    {
+      "id": "2026-12-25-villa-mairea",
+      "date": "2026-12-25",
+      "title": "玛丽亚别墅（Villa Mairea）",
+      "location": "芬兰波里 Noormarkku",
+      "designer": "Alvar & Aino Aalto（阿尔瓦与艾诺·阿尔托）",
+      "url": "https://www.alvaraalto.fi/en/architecture/villa-mairea/",
+      "text": "1939年建成。客厅和花房之间以连续的木质天花、玻璃与自然采光建立联系，白色有机曲面壁炉、错落木构件与温暖的书架形成对比。可借鉴用不同密度的木质竖构件弱化空间边界，以连续天花组织开放空间，并用雕塑感白色壁炉和光线突出局部收口。摄影：图1、2、3 Frans Drewniak，CC BY-SA 2.0（https://creativecommons.org/licenses/by-sa/2.0/）；来源 https://commons.wikimedia.org/wiki/File:Villa_Mairea_living_room.jpg 、https://commons.wikimedia.org/wiki/File:Villa_Mairea_interior.jpg 、https://commons.wikimedia.org/wiki/File:Mairea_bookshelves.jpg （第三张源图曾裁切）。图4 Dieter Janssen，CC BY-SA 3.0（https://creativecommons.org/licenses/by-sa/3.0/）；来源 https://commons.wikimedia.org/wiki/File:Alvar_Aalto,_Villa_Mairea_08.jpg 。本站图片仅缩放、转 WebP，衍生图沿用对应许可。",
+      "area": "",
+      "photographer": "Frans Drewniak（图1–3，CC BY-SA 2.0）；Dieter Janssen（图4，CC BY-SA 3.0）",
+      "photos": [
+        "01-living-room.jpg",
+        "02-interior.jpg",
+        "03-library.jpg",
+        "04-fireplace-detail.jpg"
+      ],
+      "defaultCollected": true,
+      "longShare": null,
+      "scope": "whole",
+      "source": "daily-push"
+    },
     {
       "id": "2026-12-23-external-green-marble-fireplace-island",
       "date": "2026-12-23",
