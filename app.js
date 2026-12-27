@@ -2,23 +2,27 @@
   "use strict";
 
   const LS_KEY = "kaiyun-inspiration-v1";
+  const UI_KEY = "kaiyun-ui-v2";
   const DB_NAME = "kaiyun-inspiration";
   const DB_STORE = "uploads";
+  const PREVIEW_LIMIT = 5;
 
-  /** @type {{studio:string,title:string,cases:Case[]}} */
-  let DATA = { studio: "", title: "", cases: [] };
-  /** @type {State} */
+  let DATA = { studio: "", title: "", updated: "", cases: [] };
   let state = {
-    view: "collection",
-    detailId: null,
     articles: {},
     photos: {},
   };
+  let ui = {
+    theme: "light",      // "light" | "dark"
+    mode: "editorial",   // "editorial" | "wall"
+    filter: "all",       // "all" | "whole" | "fragment" | "uploads"
+    query: "",
+    drawerTab: "all",
+  };
 
-  /**
-   * @typedef {{id:string,date:string,title:string,location:string,designer:string,url:string,text:string,area:string,photographer:string,photos:string[],defaultCollected:boolean,longShare:?string}} Case
-   * @typedef {{view:string,detailId:?string,articles:Object.<string,boolean>,photos:Object.<string,boolean>}} State
-   */
+  let cachedUploads = [];
+  let uploadObjectUrls = new Map();
+  const expandedBlocks = new Set();
 
   const $ = (sel) => document.querySelector(sel);
   const app = $("#app");
@@ -26,11 +30,64 @@
   let toastTimer = null;
 
   function toast(msg) {
+    if (!toastEl) return;
     toastEl.textContent = msg;
     toastEl.classList.add("show");
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => toastEl.classList.remove("show"), msg.length > 40 ? 6000 : 2400);
+    toastTimer = setTimeout(() => toastEl.classList.remove("show"), msg.length > 36 ? 4800 : 2400);
   }
+
+  function esc(s) {
+    return String(s || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function hasCJK(s) {
+    return /[\u4e00-\u9fff]/.test(String(s || ""));
+  }
+
+  function formatDateDot(d) {
+    return String(d || "").replace(/-/g, ".");
+  }
+
+  /**
+   * Parse bilingual & external titles cleanly:
+   * - "基菲夏公寓改造（Kifisia Apartment）" -> { main: "基菲夏公寓改造", sub: "Kifisia Apartment" }
+   * - "Piazza di Spagna Apartment（梦幻罗马公寓）" -> { main: "梦幻罗马公寓", sub: "Piazza di Spagna Apartment" }
+   * - "外部灵感 · 绿大理石壁炉与中岛" -> { main: "绿大理石壁炉与中岛", sub: "" }
+   */
+  function parseTitle(rawTitle, isExternal) {
+    let t = String(rawTitle || "").trim();
+    if (isExternal) {
+      t = t.replace(/^外部灵感\s*[·・\-—]\s*/, "").trim();
+    }
+    const m = t.match(/^(.+?)\s*[（(]([^（）()]+)[）)]\s*$/);
+    if (m) {
+      const a = m[1].trim();
+      const b = m[2].trim();
+      if (!hasCJK(a) && hasCJK(b)) {
+        return { main: b, sub: a };
+      }
+      return { main: a, sub: b };
+    }
+    return { main: t, sub: "" };
+  }
+
+  function formatRichText(text) {
+    const safe = esc(text || "");
+    return safe.replace(/(https?:\/\/[^\s）)》>，。；;]+)/g, (url) => {
+      let host = "来源链接";
+      try {
+        host = new URL(url).hostname.replace(/^www\./, "");
+      } catch (e) {}
+      return `<a href="${url}" target="_blank" rel="noopener">${esc(host)} ↗</a>`;
+    });
+  }
+
+  // ---------- Persistence ----------
 
   function photoKey(caseId, file) {
     return caseId + "::" + file;
@@ -47,7 +104,6 @@
     } catch (e) {
       console.warn(e);
     }
-    // seed default collected
     for (const c of DATA.cases) {
       if (c.defaultCollected && state.articles[c.id] === undefined) {
         state.articles[c.id] = true;
@@ -57,10 +113,50 @@
   }
 
   function saveState() {
-    localStorage.setItem(
-      LS_KEY,
-      JSON.stringify({ articles: state.articles, photos: state.photos })
-    );
+    try {
+      localStorage.setItem(LS_KEY, JSON.stringify({ articles: state.articles, photos: state.photos }));
+    } catch (e) {}
+  }
+
+  function loadUiPrefs() {
+    try {
+      const raw = localStorage.getItem(UI_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed.theme === "dark" || parsed.theme === "light") ui.theme = parsed.theme;
+        if (parsed.mode === "editorial" || parsed.mode === "wall") ui.mode = parsed.mode;
+      }
+    } catch (e) {}
+  }
+
+  function saveUiPrefs() {
+    try {
+      localStorage.setItem(UI_KEY, JSON.stringify({ theme: ui.theme, mode: ui.mode }));
+    } catch (e) {}
+  }
+
+  function applyTheme(theme) {
+    ui.theme = theme === "dark" ? "dark" : "light";
+    if (ui.theme === "dark") {
+      document.documentElement.setAttribute("data-theme", "dark");
+    } else {
+      document.documentElement.removeAttribute("data-theme");
+    }
+    const meta = $("#meta-theme-color");
+    if (meta) meta.setAttribute("content", ui.theme === "dark" ? "#0f0f0e" : "#f9f8f5");
+    const btn = $("#btn-theme-toggle");
+    if (btn) btn.setAttribute("aria-label", ui.theme === "dark" ? "切换白昼画廊模式" : "切换暗房模式");
+    saveUiPrefs();
+  }
+
+  function applyMode(mode) {
+    ui.mode = mode === "wall" ? "wall" : "editorial";
+    document.body.classList.toggle("mode-wall", ui.mode === "wall");
+    document.querySelectorAll("[data-set-mode]").forEach((btn) => {
+      btn.setAttribute("aria-pressed", btn.dataset.setMode === ui.mode ? "true" : "false");
+    });
+    saveUiPrefs();
+    scheduleLayout();
   }
 
   function isArticleCollected(id) {
@@ -71,45 +167,11 @@
     return !!state.photos[photoKey(caseId, file)];
   }
 
-  function toggleArticle(id) {
-    state.articles[id] = !isArticleCollected(id);
-    saveState();
-    render();
-    toast(state.articles[id] ? "已整篇收藏" : "已取消整篇收藏");
-  }
-
-  function togglePhoto(caseId, file) {
-    const k = photoKey(caseId, file);
-    state.photos[k] = !state.photos[k];
-    saveState();
-    render();
-    toast(state.photos[k] ? "已收藏这张" : "已取消这张收藏");
-  }
-
   function getCase(id) {
     return DATA.cases.find((c) => c.id === id);
   }
 
-  // ---------- 图片数据：base64 放在 photos/*.js，用 <script> 按需加载，file:// 下也能读 ----------
-  const scriptLoads = {};
-  function loadScript(src) {
-    if (scriptLoads[src]) return scriptLoads[src];
-    scriptLoads[src] = new Promise((resolve, reject) => {
-      const s = document.createElement("script");
-      s.src = src;
-      s.onload = () => resolve();
-      s.onerror = () => {
-        delete scriptLoads[src];
-        reject(new Error("读取图片数据失败 " + src));
-      };
-      document.head.appendChild(s);
-    });
-    return scriptLoads[src];
-  }
-
-  async function ensureCasePhotos(caseId) {
-    return;
-  }
+  // ---------- Image Paths & Dimensions ----------
 
   function photoDataUrl(caseId, file) {
     const files = (window.IMAGE_FILES || {})[caseId] || {};
@@ -120,73 +182,48 @@
     return store[file] || "";
   }
 
-  function thumbUrl(caseId) {
-    return "img/thumbs/" + caseId + ".webp";
-  }
-
   function gridUrl(caseId, file) {
     const g = (window.IMAGE_GRID || {})[caseId] || {};
     return g[file] || photoDataUrl(caseId, file);
   }
 
-  function imgTag(caseId, file, alt, useThumb) {
-    const src = useThumb ? thumbUrl(caseId) : photoDataUrl(caseId, file);
-    return (
-      "<img" +
-      (src ? ' src="' + esc(src) + '"' : "") +
-      ' data-img-case="' + esc(caseId) + '" data-img-file="' + esc(file) + '"' +
-      ' alt="' + esc(alt || "") + '" loading="lazy"' +
-      (src ? "" : ' class="img-pending"') +
-      " />"
-    );
+  function thumbUrl(caseId, firstFile) {
+    const g = firstFile ? gridUrl(caseId, firstFile) : "";
+    return g || "img/thumbs/" + caseId + ".webp";
   }
 
-  function hydrateImages() {
-    document.querySelectorAll("img[data-img-case]").forEach((el) => {
-      if (el.getAttribute("src")) return;
-      const src = photoDataUrl(el.dataset.imgCase, el.dataset.imgFile);
-      if (src) {
-        el.src = src;
-        el.classList.remove("img-pending");
-      }
-    });
+  function dimOf(src) {
+    const d = (window.IMAGE_DIMS || {})[src];
+    return d && d[0] > 0 && d[1] > 0 ? d : null;
   }
 
-  function dataUrlToBlob(dataUrl) {
-    const comma = dataUrl.indexOf(",");
-    const head = dataUrl.slice(0, comma);
-    const mime = (head.match(/data:([^;]+)/) || [])[1] || "application/octet-stream";
-    const bin = atob(dataUrl.slice(comma + 1));
-    const out = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-    return new Blob([out], { type: mime });
+  function responsiveImgAttrs(caseId, file, sizesHint) {
+    const gSrc = gridUrl(caseId, file);
+    const fSrc = photoDataUrl(caseId, file);
+    const gDim = dimOf(gSrc);
+    const fDim = dimOf(fSrc);
+    let attrs = `src="${esc(gSrc)}"`;
+    if (gDim) {
+      attrs += ` width="${gDim[0]}" height="${gDim[1]}" style="--ar:${gDim[0]}/${gDim[1]}"`;
+    } else if (fDim) {
+      attrs += ` width="${fDim[0]}" height="${fDim[1]}" style="--ar:${fDim[0]}/${fDim[1]}"`;
+    }
+    if (fSrc && fSrc !== gSrc && gDim && fDim && fDim[0] > gDim[0]) {
+      attrs += ` srcset="${esc(gSrc)} ${gDim[0]}w, ${esc(fSrc)} ${fDim[0]}w" sizes="${esc(sizesHint || "(max-width: 720px) 52vw, 38vw")}"`;
+    }
+    return attrs;
   }
 
-  async function photoBlob(caseId, file) {
-    await ensureCasePhotos(caseId);
-    const url = photoDataUrl(caseId, file);
-    if (!url) throw new Error("没有找到这张图");
-    if (url.startsWith("data:")) return dataUrlToBlob(url);
-    const res = await fetch(url);
-    if (!res.ok) throw new Error("图片下载失败");
-    return await res.blob();
+  function itemAspect(item) {
+    const img = item.querySelector("img");
+    if (!img) return 1;
+    const d = dimOf(img.getAttribute("src") || "");
+    if (d) return d[0] / d[1];
+    if (img.naturalWidth && img.naturalHeight) return img.naturalWidth / img.naturalHeight;
+    return 1;
   }
 
-  function numberedName(i, f) {
-    return /^\d{2}-/.test(f) ? f : String(i + 1).padStart(2, "0") + "-" + f;
-  }
-
-
-  function nameForBlob(name, blob) {
-    const type = (blob && blob.type) || "";
-    const ext = type === "image/webp" ? ".webp" : type === "image/png" ? ".png" : type === "image/jpeg" ? ".jpg" : "";
-    if (!ext) return name;
-    return String(name).replace(/\.[^.]+$/, "") + ext;
-  }
-
-  function safeName(s) {
-    return String(s).replace(/[\\/:*?"<>|]/g, "_");
-  }
+  // ---------- IndexedDB Local Uploads ----------
 
   function openDB() {
     return new Promise((resolve, reject) => {
@@ -203,14 +240,18 @@
   }
 
   async function listUploads() {
-    const db = await openDB();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(DB_STORE, "readonly");
-      const store = tx.objectStore(DB_STORE);
-      const req = store.getAll();
-      req.onsuccess = () => resolve(req.result || []);
-      req.onerror = () => reject(req.error);
-    });
+    try {
+      const db = await openDB();
+      return await new Promise((resolve, reject) => {
+        const tx = db.transaction(DB_STORE, "readonly");
+        const req = tx.objectStore(DB_STORE).getAll();
+        req.onsuccess = () => resolve(req.result || []);
+        req.onerror = () => reject(req.error);
+      });
+    } catch (e) {
+      console.warn(e);
+      return [];
+    }
   }
 
   async function addUpload(file) {
@@ -241,6 +282,50 @@
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });
+    const oldUrl = uploadObjectUrls.get(id);
+    if (oldUrl) {
+      URL.revokeObjectURL(oldUrl);
+      uploadObjectUrls.delete(id);
+    }
+  }
+
+  function uploadUrlFor(u) {
+    if (!uploadObjectUrls.has(u.id)) {
+      uploadObjectUrls.set(u.id, URL.createObjectURL(u.blob));
+    }
+    return uploadObjectUrls.get(u.id);
+  }
+
+  // ---------- Download & Share ----------
+
+  function dataUrlToBlob(dataUrl) {
+    const comma = dataUrl.indexOf(",");
+    const head = dataUrl.slice(0, comma);
+    const mime = (head.match(/data:([^;]+)/) || [])[1] || "application/octet-stream";
+    const bin = atob(dataUrl.slice(comma + 1));
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return new Blob([out], { type: mime });
+  }
+
+  async function photoBlob(caseId, file) {
+    const url = photoDataUrl(caseId, file);
+    if (!url) throw new Error("没有找到这张图");
+    if (url.startsWith("data:")) return dataUrlToBlob(url);
+    const res = await fetch(url);
+    if (!res.ok) throw new Error("图片下载失败");
+    return await res.blob();
+  }
+
+  function nameForBlob(name, blob) {
+    const type = (blob && blob.type) || "";
+    const ext = type === "image/webp" ? ".webp" : type === "image/png" ? ".png" : type === "image/jpeg" ? ".jpg" : "";
+    if (!ext) return name;
+    return String(name).replace(/\.[^.]+$/, "") + ext;
+  }
+
+  function safeName(s) {
+    return String(s).replace(/[\\/:*?"<>|]/g, "_");
   }
 
   function downloadBlob(blob, filename) {
@@ -256,204 +341,19 @@
 
   async function sharePhoto(caseId, file) {
     const c = getCase(caseId);
-    const name = safeName((c ? c.title : caseId) + "-" + file);
-    toast("正在准备这张图…");
+    const name = safeName((c ? parseTitle(c.title, c.scope === "external").main : caseId) + "-" + file);
+    toast("正在准备原图…");
     try {
       const blob = await photoBlob(caseId, file);
       const outName = nameForBlob(name, blob);
       downloadBlob(blob, outName);
-      toast("已下载：" + outName);
+      toast("已保存原图：" + outName);
     } catch (e) {
       console.error(e);
-      toast("分享这张失败：" + (e.message || e));
+      toast("保存失败：" + (e.message || e));
     }
   }
 
-  function loadImage(src) {
-    return new Promise((resolve, reject) => {
-      const img = new Image();
-      img.onload = () => resolve(img);
-      img.onerror = () => reject(new Error("图片加载失败 " + src));
-      img.src = src;
-    });
-  }
-
-  function wrapText(ctx, text, x, y, maxWidth, lineHeight) {
-    const paras = String(text || "").split(/\n/);
-    let cy = y;
-    for (const para of paras) {
-      if (!para) {
-        cy += lineHeight;
-        continue;
-      }
-      let line = "";
-      for (const ch of para) {
-        const test = line + ch;
-        if (ctx.measureText(test).width > maxWidth && line) {
-          ctx.fillText(line, x, cy);
-          line = ch;
-          cy += lineHeight;
-        } else {
-          line = test;
-        }
-      }
-      if (line) {
-        ctx.fillText(line, x, cy);
-        cy += lineHeight;
-      }
-      cy += 6;
-    }
-    return cy;
-  }
-
-  // 长图：标题 + 文字 + 全部实拍（单列，编号）。先按 900 宽排版，太高就整体缩小到画布上限内。
-  const CANVAS_MAX_EDGE = 32000;
-  const CANVAS_MAX_AREA = 260e6;
-  const SANS = '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif';
-  const SERIF = '"Songti SC", "STSong", "Noto Serif CJK SC", serif';
-
-  async function buildArticleLongImage(c) {
-    await ensureCasePhotos(c.id);
-    const imgs = [];
-    for (const f of c.photos) {
-      const url = photoDataUrl(c.id, f);
-      if (!url) throw new Error("缺少图片数据 " + f);
-      imgs.push(await loadImage(url));
-    }
-
-    const W = 900, PAD = 56, GAP = 36, LABEL_H = 30;
-    const contentW = W - PAD * 2;
-    const m = document.createElement("canvas").getContext("2d");
-
-    const meta = [];
-    const m1 = [c.location, c.designer].filter(Boolean).join(" / ");
-    const m2 = [c.area, c.photographer ? "摄影 " + c.photographer : ""].filter(Boolean).join(" · ");
-    if (m1) meta.push(m1);
-    if (m2) meta.push(m2);
-    if (c.url) meta.push(c.url);
-
-    m.font = "19px " + SANS;
-    const bodyLines = c.text ? wrapLines(m, c.text, contentW) : [];
-
-    const TITLE_H = 56, META_H = 28, BODY_H = 32;
-    let H = PAD + TITLE_H + meta.length * META_H + (meta.length ? 20 : 0) + (bodyLines.length ? bodyLines.length * BODY_H + 16 : 0) + 20;
-    const placed = imgs.map((img) => {
-      let w = contentW;
-      let h = Math.round((img.naturalHeight / img.naturalWidth) * w);
-      if (h > 1300) {
-        h = 1300;
-        w = Math.round((img.naturalWidth / img.naturalHeight) * h);
-      }
-      H += LABEL_H + h + GAP;
-      return { img, w, h };
-    });
-    H += PAD;
-
-    let scale = 1;
-    if (H > CANVAS_MAX_EDGE) scale = CANVAS_MAX_EDGE / H;
-    if (W * H * scale * scale > CANVAS_MAX_AREA) scale = Math.sqrt(CANVAS_MAX_AREA / (W * H));
-
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(W * scale);
-    canvas.height = Math.ceil(H * scale);
-    const ctx = canvas.getContext("2d");
-    ctx.scale(scale, scale);
-    ctx.fillStyle = "#f4f0e8";
-    ctx.fillRect(0, 0, W, H);
-
-    let y = PAD;
-    ctx.fillStyle = "#1c1914";
-    ctx.font = "40px " + SERIF;
-    ctx.textBaseline = "top";
-    ctx.fillText(c.title, PAD, y);
-    y += TITLE_H;
-    ctx.fillStyle = "#5a5348";
-    ctx.font = "17px " + SANS;
-    for (const line of meta) {
-      ctx.fillText(line, PAD, y);
-      y += META_H;
-    }
-    if (meta.length) y += 20;
-    ctx.fillStyle = "#1c1914";
-    ctx.font = "19px " + SANS;
-    for (const line of bodyLines) {
-      ctx.fillText(line, PAD, y);
-      y += BODY_H;
-    }
-    if (bodyLines.length) y += 16;
-    y += 20;
-
-    placed.forEach((s, i) => {
-      ctx.fillStyle = "#5a5348";
-      ctx.font = "16px " + SERIF;
-      ctx.fillText(String(i + 1).padStart(2, "0"), PAD, y);
-      y += LABEL_H;
-      const x = PAD + Math.round((contentW - s.w) / 2);
-      ctx.drawImage(s.img, x, y, s.w, s.h);
-      y += s.h + GAP;
-    });
-
-    const blob = await new Promise((resolve, reject) => {
-      try {
-        canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("导出失败"))), "image/jpeg", 0.8);
-      } catch (err) {
-        reject(err);
-      }
-    });
-    canvas.width = 0;
-    canvas.height = 0;
-    return blob;
-  }
-
-
-  let jszipReady = null;
-  function ensureJSZip() {
-    if (window.JSZip) return Promise.resolve();
-    if (jszipReady) return jszipReady;
-    jszipReady = loadScript("vendor/jszip.min.js");
-    return jszipReady;
-  }
-
-  function wrapLines(ctx, text, maxWidth) {
-    const out = [];
-    for (const para of String(text || "").split(/\n/)) {
-      if (!para) { out.push(""); continue; }
-      let line = "";
-      for (const ch of para) {
-        if (ctx.measureText(line + ch).width > maxWidth && line) {
-          out.push(line);
-          line = ch;
-        } else {
-          line += ch;
-        }
-      }
-      out.push(line);
-    }
-    return out;
-  }
-
-  async function zipArticle(c) {
-    await ensureJSZip();
-    const zip = new JSZip();
-    const folder = zip.folder(safeName(c.title || c.id));
-    const lines = [
-      c.title,
-      [c.location, c.designer].filter(Boolean).join(" / "),
-      [c.area, c.photographer].filter(Boolean).join(" · "),
-      c.url || "",
-      "",
-      c.text || "",
-    ];
-    folder.file("说明.txt", lines.join("\n"));
-    for (let i = 0; i < c.photos.length; i++) {
-      const f = c.photos[i];
-      const blob = await photoBlob(c.id, f);
-      folder.file(nameForBlob(numberedName(i, f), blob), blob);
-    }
-    return zip.generateAsync({ type: "blob" });
-  }
-
-  // 分享链接：同一站点，用查询参数区分一篇（?article=<caseId>）；收藏板就是首页
   function siteBaseUrl() {
     const u = new URL(location.href);
     u.search = "";
@@ -474,9 +374,7 @@
         await navigator.clipboard.writeText(text);
         return true;
       }
-    } catch (e) {
-      console.warn("clipboard failed", e);
-    }
+    } catch (e) {}
     try {
       const ta = document.createElement("textarea");
       ta.value = text;
@@ -497,128 +395,39 @@
     const copied = await copyText(url);
     if (navigator.share) {
       try {
-        await navigator.share({ title: title || "灵感收藏", url });
-        toast(copied ? "已复制链接，也可以直接分享给对方" : "已打开分享");
+        await navigator.share({ title: title || "灵感流 · 开云空间设计", url });
+        toast(copied ? "已复制链接，并打开系统分享" : "已打开系统分享");
         return;
       } catch (e) {
         if (e && e.name === "AbortError") {
-          toast(copied ? "链接已复制：" + url : "已取消分享");
+          toast(copied ? "链接已复制" : "已取消分享");
           return;
         }
-        console.warn("navigator.share failed", e);
       }
     }
-    toast(copied ? "链接已复制，发给对方打开就是网页：" + url : "复制失败，请手动复制：" + url);
+    toast(copied ? "链接已复制，发给对方即可直接浏览" : "复制失败，请手动复制地址栏链接");
   }
 
   async function shareArticle(caseId) {
     const c = getCase(caseId);
     if (!c) return;
-    await shareLink(articleShareUrl(c.id), (c.title || "灵感收藏") + " · 灵感收藏");
+    const t = parseTitle(c.title, c.scope === "external").main;
+    await shareLink(articleShareUrl(c.id), t + " · 灵感流");
   }
 
   async function shareBoard() {
-    await shareLink(siteBaseUrl(), "灵感收藏 · 开云空间设计");
+    await shareLink(siteBaseUrl(), "灵感流 · 开云空间设计");
   }
 
-  function setView(view) {
-    state.view = view;
-    state.detailId = null;
-    render();
-  }
-
-  function openDetail(id) {
-    state.detailId = id;
-    state.view = "daily";
-    $("#tab-daily").setAttribute("aria-selected", "true");
-    $("#tab-collection").setAttribute("aria-selected", "false");
-    $("#toolbar-daily").classList.remove("hidden");
-    $("#toolbar-collection").classList.add("hidden");
-    render();
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  }
-
-  function esc(s) {
-    return String(s || "")
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
-  }
-
-  function renderDailyList() {
-    const byDate = {};
-    for (const c of DATA.cases) {
-      (byDate[c.date] ||= []).push(c);
+  function sharedArticleId() {
+    try {
+      return new URLSearchParams(location.search).get("article");
+    } catch (e) {
+      return null;
     }
-    const dates = Object.keys(byDate).sort((a, b) => (a < b ? 1 : -1));
-    let html = "";
-    for (const d of dates) {
-      html += `<section class="date-group"><h2 class="date-label">${esc(d)}</h2><div class="case-grid">`;
-      for (const c of byDate[d]) {
-                const collected = isArticleCollected(c.id);
-        html += `
-          <article class="case-card" data-case="${esc(c.id)}">
-            <div class="thumb" data-open="${esc(c.id)}">${c.photos[0] ? imgTag(c.id, c.photos[0], "", true) : ""}</div>
-            <div class="body">
-              <h2 data-open="${esc(c.id)}">${esc(c.title)}</h2>
-              <p class="meta">${esc(c.location)}${c.designer ? " / " + esc(c.designer) : ""} · ${c.photos.length} 张</p>
-              <div class="card-actions">
-                <button type="button" class="btn sm ${collected ? "collected" : ""}" data-toggle-article="${esc(c.id)}">${collected ? "已收藏" : "整篇收藏"}</button>
-                <button type="button" class="btn ghost sm" data-open="${esc(c.id)}">查看</button>
-              </div>
-            </div>
-          </article>`;
-      }
-      html += `</div></section>`;
-    }
-    app.innerHTML = html || `<div class="empty">暂无案例</div>`;
   }
 
-  function renderDetail(c) {
-    const collected = isArticleCollected(c.id);
-        const metaBits = [
-      c.location,
-      c.designer,
-      c.area,
-      c.photographer ? "摄影 " + c.photographer : "",
-    ].filter(Boolean);
-    let textBlock = c.text
-      ? `<p class="detail-text">${esc(c.text)}</p>`
-      : "";
-    let photos = "";
-    c.photos.forEach((f, i) => {
-      const num = String(i + 1).padStart(2, "0");
-      const pc = isPhotoCollected(c.id, f);
-      photos += `
-        <figure class="photo-item" data-photo="${esc(f)}">
-          <div class="photo-head">
-            <span class="photo-num">${num}</span>
-            <div class="photo-actions">
-              <button type="button" class="btn sm ${pc ? "collected" : ""}" data-toggle-photo="${esc(c.id)}" data-file="${esc(f)}">${pc ? "已收藏这张" : "收藏这张"}</button>
-              <button type="button" class="btn ghost sm" data-share-photo="${esc(c.id)}" data-file="${esc(f)}">分享这张</button>
-            </div>
-          </div>
-          <div class="photo-frame">${imgTag(c.id, f, c.title + " " + num)}</div>
-        </figure>`;
-    });
-    app.innerHTML = `
-      <div class="detail-back"><button type="button" class="btn ghost sm" data-back>← 返回列表</button></div>
-      <div class="detail-hero">
-        <div class="detail-cover">${c.photos[0] ? imgTag(c.id, c.photos[0], "") : ""}</div>
-        <div class="detail-info">
-          <h2>${esc(c.title)}</h2>
-          <p class="meta">${esc(metaBits.join(" · "))}</p>
-          ${textBlock}
-          <div class="detail-actions">
-            <button type="button" class="btn ${collected ? "collected" : "primary"}" data-toggle-article="${esc(c.id)}">${collected ? "已收藏" : "整篇收藏"}</button>
-            <button type="button" class="btn ghost" data-share-article="${esc(c.id)}">分享这篇</button>
-          </div>
-          ${c.url ? `<a class="link-out" href="${esc(c.url)}" target="_blank" rel="noopener">原文链接</a>` : ""}
-        </div>
-      </div>
-      <div class="photo-list">${photos}</div>`;
-  }
+  // ---------- Curatorial Data Classification & Filtering ----------
 
   function collectedGroups() {
     const groups = [];
@@ -631,85 +440,113 @@
           if (isPhotoCollected(c.id, f)) files.push(f);
         }
       }
-      // 整篇收藏：墙上只先显示前 5 张；单张收藏、外部单张：照常显示
-      const whole = isArticleCollected(c.id) && c.scope !== "external";
-      if (files.length) groups.push({ kind: "case", case: c, files, whole });
+      if (!files.length) continue;
+      const isFragment = c.scope === "external";
+      // Whole projects or multi-photo credited inspirations get Monograph Folio treatment
+      const isStandaloneFolio = !isFragment || (files.length >= 3 && (c.designer || c.location));
+      const whole = isArticleCollected(c.id) && !isFragment;
+      groups.push({
+        kind: "case",
+        case: c,
+        files,
+        whole,
+        isFragment,
+        isStandaloneFolio,
+      });
     }
     return groups;
   }
 
-  const PREVIEW_LIMIT = 5;
-  const expandedBlocks = new Set();
-
-  function galleryImage(caseId, file, index, extra) {
-    const src = gridUrl(caseId, file);
-    return `<button type="button" class="gallery-item${extra ? " is-extra" : ""}" data-view-photo="${esc(caseId)}" data-file="${esc(file)}" data-index="${index}">
-      <img src="${esc(src)}"${dimAttrs(src)} alt="" loading="lazy" decoding="async" />
-    </button>`;
+  function matchesQuery(c, q) {
+    if (!q) return true;
+    const tokens = q.toLowerCase().split(/\s+/).filter(Boolean);
+    const hay = [
+      c.title,
+      c.location,
+      c.designer,
+      c.area,
+      c.photographer,
+      c.text,
+      c.date,
+      c.id,
+    ].join(" ").toLowerCase();
+    return tokens.every((tok) => hay.includes(tok));
   }
 
-  // 一个项目区块：图片墙（手机两列、桌面三列瀑布流）；整篇且超过 5 张时只先显示前 5 张 + 「查看更多」
-  function projectBlockHtml(c, files, whole) {
-    const collapsible = whole && files.length > PREVIEW_LIMIT;
-    const expanded = collapsible && expandedBlocks.has(c.id);
-    let html = `<section class="project-block${expanded ? " is-expanded" : ""}" data-block="${esc(c.id)}">`;
-    html += `<div class="project-grid">`;
-    files.forEach((f, i) => {
-      html += galleryImage(c.id, f, i, collapsible && i >= PREVIEW_LIMIT);
+  function filterGroups(allGroups) {
+    const q = ui.query.trim();
+    return allGroups.filter((g) => {
+      if (ui.filter === "whole" && g.isFragment) return false;
+      if (ui.filter === "fragment" && !g.isFragment) return false;
+      if (ui.filter === "uploads") return false;
+      if (q && !matchesQuery(g.case, q)) return false;
+      return true;
     });
-    html += `</div>`;
-    if (collapsible) {
-      html += `<div class="project-more"><button type="button" class="more-toggle" data-expand-block="${esc(c.id)}" aria-expanded="${expanded ? "true" : "false"}">${expanded ? "收起" : "查看更多"}</button></div>`;
+  }
+
+  /**
+   * Group consecutive compact external fragments into full-width Contact Bands
+   * while preserving exact chronological stream order alongside Monograph Folios.
+   */
+  function buildStreamSegments(groups) {
+    const segments = [];
+    let fragBuf = [];
+
+    function flushFrags() {
+      if (!fragBuf.length) return;
+      segments.push({ type: "fragment-band", items: fragBuf.slice() });
+      fragBuf = [];
     }
-    html += `</section>`;
-    return html;
+
+    for (const g of groups) {
+      if (!g.isStandaloneFolio) {
+        fragBuf.push(g);
+      } else {
+        flushFrags();
+        segments.push({ type: "folio", group: g });
+      }
+    }
+    flushFrags();
+    return segments;
   }
 
+  // ---------- Justified Exhibition Row Layout (DP + Orphan Row Cap) ----------
 
-  // ---------- 按行两端对齐排版：每个项目色块内部照片排满，不留底色空白 ----------
-  const GAP = 3;
-
-  function dimOf(src) {
-    const d = (window.IMAGE_DIMS || {})[src];
-    return d && d[0] > 0 && d[1] > 0 ? d : null;
+  function currentGap(grid) {
+    const cs = getComputedStyle(grid);
+    const row = grid.querySelector(".justified-row");
+    if (row) {
+      const g = parseFloat(getComputedStyle(row).columnGap);
+      if (!Number.isNaN(g) && g >= 0) return g;
+    }
+    const g = parseFloat(cs.rowGap);
+    if (!Number.isNaN(g) && g >= 0) return g;
+    return ui.mode === "wall" ? 4 : 8;
   }
 
-  function dimAttrs(src) {
-    const d = dimOf(src);
-    return d ? ` width="${d[0]}" height="${d[1]}" style="--ar:${d[0]}/${d[1]}"` : "";
-  }
-
-  function itemAspect(item) {
-    const img = item.querySelector("img");
-    if (!img) return 1;
-    const d = dimOf(img.getAttribute("src") || "");
-    if (d) return d[0] / d[1];
-    if (img.naturalWidth && img.naturalHeight) return img.naturalWidth / img.naturalHeight;
-    return 1;
-  }
-
-  // 把一组照片排进若干行；同一行等高，行宽铺满 W。
-  // 用动态规划挑选分行方式，让各行高度尽量接近目标高度；
-  // 单独一张竖图占满整行会明显高于其他照片，这种情况额外罚分，尽量把它和旁边的照片放在同一行。
-  function justifyRows(items, W, targetH) {
+  function justifyRows(items, W, targetH, gap) {
     const n = items.length;
     if (n <= 1) return n ? [items.slice()] : [];
-    const INF = Infinity;
-    const dp = new Array(n + 1).fill(INF);
+    const dp = new Array(n + 1).fill(Infinity);
     const prev = new Array(n + 1).fill(-1);
     dp[0] = 0;
+
     for (let j = 1; j <= n; j++) {
       let sum = 0;
       for (let i = j - 1; i >= 0; i--) {
         sum += items[i].ar;
         const count = j - i;
-        const hh = (W - GAP * (count - 1)) / sum;
-        if (count > 1 && hh < targetH * 0.42) break;
-        let cost = dp[i] + Math.pow(hh / targetH - 1, 2) * count * (hh > targetH ? 2 : 1);
-        if (count === 1 && hh > targetH * 1.3) cost += 3;
-        if (cost < dp[j]) { dp[j] = cost; prev[j] = i; }
+        const hh = (W - gap * (count - 1)) / sum;
+        if (count > 1 && hh < targetH * 0.44) break;
+        let cost = dp[i] + Math.pow(hh / targetH - 1, 2) * count * (hh > targetH ? 2.1 : 1);
+        if (count === 1 && hh > targetH * 1.28) cost += 4.5;
+        if (cost < dp[j]) {
+          dp[j] = cost;
+          prev[j] = i;
+        }
       }
     }
+
     const rows = [];
     let j = n;
     while (j > 0) {
@@ -723,7 +560,7 @@
 
   function blockItemsInOrder(grid) {
     const items = Array.from(grid.querySelectorAll(".gallery-item"));
-    items.sort((a, b) => (Number(a.dataset.order || 0) - Number(b.dataset.order || 0)));
+    items.sort((a, b) => Number(a.dataset.order || 0) - Number(b.dataset.order || 0));
     return items;
   }
 
@@ -731,247 +568,85 @@
     const block = grid.closest(".project-block");
     const expanded = !block || block.classList.contains("is-expanded");
     const all = blockItemsInOrder(grid);
-    all.forEach((it, i) => { if (it.dataset.order === undefined) it.dataset.order = String(i); });
+    all.forEach((it, i) => {
+      if (it.dataset.order === undefined) it.dataset.order = String(i);
+    });
     const visible = all.filter((it) => expanded || !it.classList.contains("is-extra"));
     const hidden = all.filter((it) => !(expanded || !it.classList.contains("is-extra")));
     const W = grid.clientWidth;
     if (!W || !visible.length) return;
+
+    const isFragmentGrid = grid.classList.contains("fragment-grid");
+    const isSharedGrid = grid.classList.contains("shared-grid");
+    const isWall = ui.mode === "wall";
     const mobile = window.matchMedia("(max-width: 720px)").matches;
-    const targetH = mobile
-      ? Math.max(120, Math.min(240, W * 0.62))
-      : Math.max(180, Math.min(340, W * 0.25));
-    const rows = justifyRows(visible.map((el) => ({ el, ar: itemAspect(el) })), W, targetH);
+    const gap = isWall ? 4 : (mobile ? (isFragmentGrid ? 6 : 5) : (isFragmentGrid ? 10 : 8));
+
+    let targetH;
+    if (mobile) {
+      targetH = isWall
+        ? Math.max(125, Math.min(205, W * 0.50))
+        : isFragmentGrid
+          ? Math.max(155, Math.min(250, W * 0.60))
+          : Math.max(165, Math.min(275, W * 0.64));
+    } else if (isSharedGrid) {
+      targetH = Math.max(320, Math.min(480, W * 0.34));
+    } else if (isWall) {
+      targetH = Math.max(195, Math.min(290, W * 0.21));
+    } else if (isFragmentGrid) {
+      targetH = Math.max(290, Math.min(400, W * 0.295));
+    } else {
+      targetH = Math.max(335, Math.min(475, W * 0.355));
+    }
+
+    const maxOrphanH = mobile ? targetH * 1.55 : targetH * 1.42;
+    const rows = justifyRows(
+      visible.map((el) => ({ el, ar: itemAspect(el) })),
+      W,
+      targetH,
+      gap
+    );
+
     const frag = document.createDocumentFragment();
-    for (const row of rows) {
+    rows.forEach((row, rIdx) => {
       const div = document.createElement("div");
       div.className = "justified-row";
-      const avail = W - GAP * (row.length - 1);
+      const avail = W - gap * (row.length - 1);
       const sum = row.reduce((a, it) => a + it.ar, 0);
-      const h = avail / sum;
+      let h = avail / sum;
+      const isLastShort = rIdx === rows.length - 1 && h > maxOrphanH;
+      const isOnlyShort = rows.length === 1 && h > maxOrphanH;
+      const capped = isLastShort || isOnlyShort;
+      if (capped) h = maxOrphanH;
+
       let used = 0;
       row.forEach((it, i) => {
-        let w = i === row.length - 1 ? avail - used : Math.round(it.ar * h * 100) / 100;
+        let w;
+        if (!capped && i === row.length - 1) {
+          w = Math.max(1, avail - used);
+        } else {
+          w = Math.round(it.ar * h * 100) / 100;
+        }
         used += w;
         it.el.style.width = w + "px";
         it.el.style.flex = "0 0 " + w + "px";
         div.appendChild(it.el);
       });
       frag.appendChild(div);
-    }
+    });
+
     for (const it of hidden) {
       it.style.width = "";
       it.style.flex = "";
       frag.appendChild(it);
     }
+
     grid.replaceChildren(frag);
     grid.dataset.layoutWidth = String(W);
   }
 
-
-  // ---------- 收藏墙上的单张项目：两张相邻的单张并排放在同一行，各自保留自己的背景色 ----------
-  function isSingleBlock(el) {
-    return !!el && el.classList && el.classList.contains("project-block") &&
-      el.querySelectorAll(".gallery-item").length === 1;
-  }
-
-  function arrangeSingleBlocks() {
-    // 先还原上一次的分组（重新渲染时 innerHTML 已重建，这里主要防止重复调用）
-    app.querySelectorAll(".single-pair").forEach((pair) => {
-      Array.from(pair.children).forEach((b) => pair.before(b));
-      pair.remove();
-    });
-    app.querySelectorAll(".project-block.is-lone-single").forEach((b) => {
-      b.classList.remove("is-lone-single");
-      b.style.width = "";
-    });
-    // 背景色按项目顺序固定，避免并排后 nth-child 变化导致颜色改变
-    const blocks = Array.from(app.querySelectorAll(".project-block"));
-    // 已有项目的底色固定下来，新收藏加到最上面时，下面各项目和两张外部灵感的颜色不变
-    const FIXED_TONES = {
-      "2026-12-25-villa-mairea": 0,
-      "2026-12-23-external-green-marble-fireplace-island": 1,
-      "2026-12-23-external-fluted-glass-shower": 2,
-      "2026-12-23-external-grey-green-curved-wall-burgundy-bed": 0,
-      "2026-12-23-external-painted-ceiling-blue-wall-bedroom": 1,
-      "2026-12-23-external-wood-panel-blue-floating-desk": 2,
-      "2026-12-23-external-black-screen-mustard-sofa": 0,
-      "2026-12-23-external-cream-living-dining-stone-niche": 1,
-      "2026-12-23-external-travertine-relief-dining": 2,
-      "2026-12-23-external-green-stone-fireplace-caramel-sofa": 0,
-      "2026-12-23-external-hidden-folding-door-green-bar": 1,
-      "2026-12-23-external-eames-lounge-curved-wall-kitchen": 2,
-      "2026-12-23-external-doorway-view-olive-sofa": 0,
-      "2026-12-23-external-corridor-view-double-height-living": 1,
-      "2026-12-23-external-wood-doorframe-leather-chair": 2,
-      "2026-12-23-external-travertine-doorframe-wood-doors": 0,
-      "2026-12-23-external-green-textured-wallpaper-dining": 1,
-      "2026-12-23-external-olive-wall-wavy-screen": 2,
-      "2026-12-23-external-white-fireplace-cobalt-sofa": 0,
-      "2026-12-23-external-straw-wall-fireplace-bookshelf": 1,
-      "2026-12-23-a-light-addition": 1,
-      "2026-12-22-external-green-stone": 2,
-      "2026-12-22-villa-tugendhat": 0,
-      "2026-12-21-ndrx-apartment": 2,
-      "2026-12-17-paris-office-gallery": 1,
-      "2026-12-17-external-dining-banquette": 0,
-      "2026-12-17-external-vanity": 2,
-      "2026-12-15-external-wood": 0,
-      "2026-12-15-rome-salvagni": 1,
-      "2026-12-15-jewel-box-apartment": 1,
-      "2026-12-14-sunset-apartment": 0,
-      "2026-12-14-varda-apartment": 1,
-      "2026-12-10-fabron": 2,
-      "2026-12-09-jiang-deng-lu": 0,
-      "2026-12-09-external-dining": 1,
-      "2026-12-09-external-entry": 2,
-    
-      "2026-12-09-jesuino": 1,
-      "2026-12-08-chp19": 2,
-      "2026-12-08-cabanon": 0,
-      "2026-12-07-house-a": 1,
-      "2026-12-07-hammersmith-house": 2,
-      "2026-12-04-casa-ricardos": 0,
-      "2026-12-04-cacos-apartment": 1,
-      "2026-12-03-yamada-house": 2,
-      "2026-12-03-mrca-patio": 0,
-      "2026-12-02-casa-de-las-lavanderas": 1,
-      "2026-12-02-bay-house": 2,
-      "2026-12-01-casa-prenada": 0,
-      "2026-12-01-brevnov-duplex": 1,
-      "2026-11-30-villa-ten-kumano": 2,
-      "2026-11-30-gran-turismo": 0,
-      "2026-11-27-villa-v": 1,
-      "2026-11-27-rummelsburg": 2,
-      "2026-11-26-san-saba": 0,
-      "2026-11-26-jingjiao": 1,
-      "2026-11-25-dajia": 2,
-      "2026-11-25-casa-magnolia": 0,
-      "2026-11-24-ldn-house": 1,
-      "2026-11-24-casa-amigo": 2,
-      "2026-11-23-miami-beach": 0,
-      "2026-11-23-athens-penthouse": 1,
-      "2026-11-20-gakudai": 2,
-      "2026-11-20-apartment-tk": 0,
-      "2026-11-19-xian-light-scale": 1,
-      "2026-11-19-ensanche-bilbao": 2,
-      "2026-11-18-tabasco-267": 0,
-      "2026-11-18-minou-on": 1,
-      "2026-11-17-sabo": 2,
-      "2026-11-17-monza": 0,
-      "2026-11-16-room-401": 1,
-      "2026-11-16-isabel": 2,
-};
-    blocks.forEach((b, i) => {
-      b.classList.remove("tone-0", "tone-1", "tone-2");
-      const fixed = FIXED_TONES[b.dataset.block];
-      b.classList.add("tone-" + (fixed === undefined ? i % 3 : fixed));
-    });
-    if (sharedArticleId()) return;
-    let i = 0;
-    while (i < blocks.length) {
-      if (!isSingleBlock(blocks[i])) { i++; continue; }
-      let j = i;
-      while (j < blocks.length && isSingleBlock(blocks[j])) j++;
-      // [i, j) 是连续的单张项目
-      let k = i;
-      while (k + 1 < j) {
-        const wrap = document.createElement("div");
-        wrap.className = "single-pair";
-        blocks[k].before(wrap);
-        wrap.appendChild(blocks[k]);
-        wrap.appendChild(blocks[k + 1]);
-        k += 2;
-      }
-      if (k < j) blocks[k].classList.add("is-lone-single");
-      i = j;
-    }
-  }
-
-  function blockPadX(block) {
-    const cs = getComputedStyle(block);
-    return (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
-  }
-
-  function layoutSinglePair(pair) {
-    const blocks = Array.from(pair.children).filter((b) => b.classList.contains("project-block"));
-    if (blocks.length !== 2) return;
-    const W = pair.clientWidth;
-    if (!W) return;
-    const gap = parseFloat(getComputedStyle(pair).columnGap) || 0;
-    const items = blocks.map((b) => b.querySelector(".gallery-item"));
-    const ars = items.map(itemAspect);
-    const pads = blocks.map(blockPadX);
-    const avail = W - gap - pads[0] - pads[1];
-    const sum = ars[0] + ars[1];
-    let h = avail / sum;
-    // 电脑端：两张单图并排时不拉满整行，高度接近上面各项目预览行的照片（可略大一点）；
-    // 色块跟着照片收窄，右侧露出页面底色。手机（<=720px）保持原来的并排铺满。
-    const mobile = window.matchMedia("(max-width: 720px)").matches;
-    if (!mobile) {
-      const t = Math.max(180, Math.min(340, W * 0.25));
-      h = Math.min(h, Math.round(t));
-    }
-    const w0 = Math.round(ars[0] * h * 100) / 100;
-    // 第二张按同一高度和自身比例定宽；铺满整行时与 avail - w0 相同，缩小后不会被拉宽
-    const imgW = [w0, Math.round(ars[1] * h * 100) / 100];
-    blocks.forEach((b, k) => {
-      b.style.width = (imgW[k] + pads[k]) + "px";
-      b.style.flex = "0 0 " + (imgW[k] + pads[k]) + "px";
-      const grid = b.querySelector(".project-grid");
-      const it = items[k];
-      if (!grid || !it) return;
-      let row = grid.querySelector(".justified-row");
-      if (!row) {
-        row = document.createElement("div");
-        row.className = "justified-row";
-      }
-      row.appendChild(it);
-      grid.replaceChildren(row);
-      it.style.width = imgW[k] + "px";
-      it.style.flex = "0 0 " + imgW[k] + "px";
-    });
-  }
-
-  // 只剩一张单张时：不拉成整页宽，按旁边照片差不多的大小显示；色块跟着照片收窄，旁边不留空底色
-  function layoutLoneSingle(block) {
-    const grid = block.querySelector(".project-grid");
-    const it = block.querySelector(".gallery-item");
-    if (!grid || !it) return;
-    block.style.width = "";
-    const full = grid.clientWidth;
-    if (!full) return;
-    const ar = itemAspect(it);
-    const mobile = window.matchMedia("(max-width: 720px)").matches;
-    let imgW;
-    if (mobile) {
-      imgW = (full - GAP) / 2; // 与手机上两列并排时一张照片的宽度相近
-    } else {
-      const t = max3(180, Math.min(340, full * 0.25));
-      imgW = Math.min(full, Math.max(full / 3, ar * t));
-    }
-    const pad = blockPadX(block);
-    block.style.width = Math.min(full + pad, imgW + pad) + "px";
-    let row = grid.querySelector(".justified-row");
-    if (!row) {
-      row = document.createElement("div");
-      row.className = "justified-row";
-    }
-    row.appendChild(it);
-    grid.replaceChildren(row);
-    it.style.width = "";
-    it.style.flex = "";
-  }
-
-  function max3(a, b) { return Math.max(a, b); }
-
   function layoutAllGrids() {
-    document.querySelectorAll(".project-grid").forEach((grid) => {
-      const block = grid.closest(".project-block");
-      if (block && (block.closest(".single-pair") || block.classList.contains("is-lone-single"))) return;
-      layoutGrid(grid);
-    });
-    app.querySelectorAll(".single-pair").forEach(layoutSinglePair);
-    app.querySelectorAll(".project-block.is-lone-single").forEach(layoutLoneSingle);
+    document.querySelectorAll(".project-grid").forEach(layoutGrid);
   }
 
   let layoutRaf = 0;
@@ -979,8 +654,8 @@
     cancelAnimationFrame(layoutRaf);
     layoutRaf = requestAnimationFrame(layoutAllGrids);
   }
+
   window.addEventListener("resize", scheduleLayout);
-  // 没有预设尺寸的图（如本机上传的灵感）加载后再排一次
   document.addEventListener("load", (e) => {
     const img = e.target;
     if (img && img.tagName === "IMG" && img.closest && img.closest(".project-grid") && !dimOf(img.getAttribute("src") || "")) {
@@ -988,102 +663,524 @@
     }
   }, true);
 
-  // 分享出去的单篇页面：?article=<caseId>。只显示这一篇的图片，文字仍只在点开图片后显示
-  function sharedArticleId() {
-    try {
-      return new URLSearchParams(location.search).get("article");
-    } catch (e) {
-      return null;
-    }
+  // ---------- HTML Builders ----------
+
+  function plateHtml(caseId, file, index, opts) {
+    const { extra = false, caption = "", groupTag = "", groupMember = false, hoverLabel = "", sizes = "" } = opts || {};
+    const num = String(index + 1).padStart(2, "0");
+    const badgeText = hoverLabel || num;
+    return `
+      <button type="button"
+        class="gallery-item${extra ? " is-extra" : ""}${groupMember ? " is-group-member" : ""}"
+        data-view-photo="${esc(caseId)}"
+        data-file="${esc(file)}"
+        data-index="${index}">
+        <span class="plate-frame">
+          <img ${responsiveImgAttrs(caseId, file, sizes)} alt="${esc(caption || badgeText)}" loading="lazy" decoding="async" />
+          <span class="plate-hover-badge">${esc(badgeText)}</span>
+        </span>
+        ${caption ? `
+          <span class="plate-caption">
+            <span class="plate-caption-title">${esc(caption)}</span>
+            ${groupTag ? `<span class="plate-caption-tag">${esc(groupTag)}</span>` : ""}
+          </span>` : ""}
+      </button>`;
   }
+
+  function renderFolioHtml(g, seqNumber) {
+    const c = g.case;
+    const files = g.files;
+    const titleObj = parseTitle(c.title, g.isFragment);
+    const collapsible = g.whole && files.length > PREVIEW_LIMIT;
+    const expanded = collapsible && expandedBlocks.has(c.id);
+    const numStr = String(seqNumber).padStart(2, "0");
+
+    const metaParts = [c.location, c.designer, c.area].filter(Boolean);
+    const metaHtml = metaParts.map((m) => `<span>${esc(m)}</span>`).join(`<span class="folio-meta-sep">/</span>`);
+    const extraCount = Math.max(0, files.length - PREVIEW_LIMIT);
+
+    let gridHtml = "";
+    files.forEach((f, i) => {
+      gridHtml += plateHtml(c.id, f, i, {
+        extra: collapsible && i >= PREVIEW_LIMIT,
+        hoverLabel: `${String(i + 1).padStart(2, "0")} / ${String(files.length).padStart(2, "0")}`,
+        sizes: "(max-width: 720px) 54vw, 38vw",
+      });
+    });
+
+    return `
+      <section class="project-block folio-block${expanded ? " is-expanded" : ""}" id="entry-${esc(c.id)}" data-block="${esc(c.id)}" data-block-kind="folio">
+        <header class="folio-head">
+          <div class="folio-head-left">
+            <span class="folio-num">${numStr}</span>
+            <h2 class="folio-title">${esc(titleObj.main)}</h2>
+            ${titleObj.sub ? `<span class="folio-subtitle">${esc(titleObj.sub)}</span>` : ""}
+          </div>
+          <div class="folio-meta">
+            ${metaHtml}
+            ${c.date ? `<span class="folio-date">${esc(formatDateDot(c.date))}</span>` : ""}
+          </div>
+        </header>
+        ${c.text ? `<p class="folio-note">${esc(c.text)}</p>` : ""}
+        <div class="project-grid">${gridHtml}</div>
+        <footer class="folio-foot">
+          <div class="folio-foot-left">
+            ${collapsible ? `
+              <button type="button" class="more-toggle" data-expand-block="${esc(c.id)}" aria-expanded="${expanded ? "true" : "false"}">
+                <span class="more-label">${expanded ? "收起至精选 5 幅" : `展开其余 ${extraCount} 幅`}</span>
+                <span class="more-arrow" aria-hidden="true">↓</span>
+              </button>` : ""}
+            <span class="folio-plate-count">${collapsible && !expanded ? `${PREVIEW_LIMIT} / ${files.length}` : `${files.length}`} PLATES</span>
+          </div>
+          <div class="folio-foot-right">
+            <a class="folio-link-btn" href="${esc(articleShareUrl(c.id))}">单篇浏览</a>
+            <button type="button" class="folio-link-btn" data-share-article="${esc(c.id)}">分享这篇</button>
+            ${c.url ? `<a class="folio-link-btn" href="${esc(c.url)}" target="_blank" rel="noopener">原文 ↗</a>` : ""}
+          </div>
+        </footer>
+      </section>`;
+  }
+
+  function renderFragmentBandHtml(items, bandIndex) {
+    const dates = [...new Set(items.map((g) => g.case.date).filter(Boolean))];
+    const dateLabel = dates.length > 1
+      ? `${formatDateDot(dates[dates.length - 1])} – ${formatDateDot(dates[0])}`
+      : formatDateDot(dates[0] || "");
+    const totalPlates = items.reduce((acc, g) => acc + g.files.length, 0);
+
+    let gridHtml = "";
+    items.forEach((g) => {
+      const c = g.case;
+      const titleObj = parseTitle(c.title, true);
+      const isMulti = g.files.length > 1;
+      g.files.forEach((f, i) => {
+        gridHtml += plateHtml(c.id, f, i, {
+          caption: titleObj.main,
+          groupTag: isMulti ? `同组 ${i + 1}/${g.files.length}` : "",
+          groupMember: isMulti,
+          hoverLabel: isMulti ? `${titleObj.main} · 同组 ${i + 1}/${g.files.length}` : titleObj.main,
+          sizes: "(max-width: 720px) 52vw, 28vw",
+        });
+      });
+    });
+
+    const anchorIds = items.map((g) => g.case.id).join(" ");
+    const firstId = items[0] ? items[0].case.id : `band-${bandIndex}`;
+
+    return `
+      <section class="project-block fragment-band" id="entry-${esc(firstId)}" data-band-ids="${esc(anchorIds)}" data-block-kind="fragment-band">
+        <header class="fragment-band-head">
+          <div class="fragment-band-left">
+            <span class="fragment-band-kicker">VISUAL FRAGMENTS</span>
+            <h2 class="fragment-band-title">局部灵感切片</h2>
+          </div>
+          <span class="fragment-band-meta">${esc(dateLabel)}${dateLabel ? " · " : ""}${items.length} 组 · ${totalPlates} 幅</span>
+        </header>
+        <div class="project-grid fragment-grid">${gridHtml}</div>
+      </section>`;
+  }
+
+  function renderUploadsBandHtml(uploads) {
+    if (!uploads.length) return "";
+    let gridHtml = "";
+    uploads.forEach((u, i) => {
+      const url = uploadUrlFor(u);
+      const cleanTitle = (u.name || "本地灵感").replace(/\.[^.]+$/, "");
+      gridHtml += `
+        <button type="button" class="gallery-item" data-view-upload="${esc(u.id)}" data-index="${i}">
+          <span class="plate-frame">
+            <img src="${esc(url)}" alt="${esc(cleanTitle)}" loading="lazy" decoding="async" />
+            <span class="plate-hover-badge">${esc(cleanTitle)}</span>
+          </span>
+          <span class="plate-caption">
+            <span class="plate-caption-title">${esc(cleanTitle)}</span>
+            <span class="plate-caption-tag">LOCAL</span>
+          </span>
+        </button>`;
+    });
+
+    return `
+      <section class="project-block fragment-band" id="entry-local-uploads" data-block-kind="uploads">
+        <header class="fragment-band-head">
+          <div class="fragment-band-left">
+            <span class="fragment-band-kicker">LOCAL ARCHIVE</span>
+            <h2 class="fragment-band-title">本机存入灵感</h2>
+          </div>
+          <span class="fragment-band-meta">${uploads.length} 幅 · 仅存于当前浏览器</span>
+        </header>
+        <div class="project-grid fragment-grid">${gridHtml}</div>
+      </section>`;
+  }
+
+  // ---------- Masthead, Filter & Index Drawer Updates ----------
+
+  function updateMastheadAndCounts(allGroups, filteredGroups, uploads) {
+    const wholeCount = allGroups.filter((g) => !g.isFragment).length;
+    const fragCount = allGroups.filter((g) => g.isFragment).length;
+    const totalPhotos = allGroups.reduce((s, g) => s + g.files.length, 0) + uploads.length;
+
+    const statsEl = $("#masthead-stats");
+    if (statsEl) {
+      statsEl.textContent = `${allGroups.length} 组收录 · ${totalPhotos} 幅影像`;
+    }
+    const updEl = $("#masthead-updated");
+    if (updEl) {
+      const latestDate = DATA.updated || (allGroups[0] && allGroups[0].case.date) || "";
+      updEl.textContent = latestDate ? `UPDATED ${formatDateDot(latestDate)}` : "";
+    }
+
+    const setCount = (k, val) => {
+      const el = document.querySelector(`[data-count-for="${k}"]`);
+      if (el) el.textContent = String(val);
+    };
+    setCount("all", allGroups.length + (uploads.length ? 1 : 0));
+    setCount("whole", wholeCount);
+    setCount("fragment", fragCount);
+    setCount("uploads", uploads.length);
+
+    const upTab = $("#tab-uploads");
+    if (upTab) {
+      upTab.classList.toggle("hidden", uploads.length === 0);
+      if (uploads.length === 0 && ui.filter === "uploads") {
+        ui.filter = "all";
+      }
+    }
+
+    document.querySelectorAll(".filter-tab").forEach((tab) => {
+      tab.setAttribute("aria-selected", tab.dataset.filter === ui.filter ? "true" : "false");
+    });
+
+    // Status summary when filtering/searching
+    const statusEl = $("#filter-status");
+    if (statusEl) {
+      const q = ui.query.trim();
+      if (q) {
+        const matchPhotos = filteredGroups.reduce((s, g) => s + g.files.length, 0);
+        statusEl.innerHTML = `<span class="filter-status-tag">检索「${esc(q)}」：${filteredGroups.length} 组 · ${matchPhotos} 幅</span><button type="button" class="filter-reset-btn" data-reset-filters>清除</button>`;
+      } else if (ui.filter !== "all") {
+        const matchPhotos = ui.filter === "uploads"
+          ? uploads.length
+          : filteredGroups.reduce((s, g) => s + g.files.length, 0);
+        const label = ui.filter === "whole" ? "整案精读" : ui.filter === "fragment" ? "局部切片" : "本地存入";
+        statusEl.innerHTML = `<span class="filter-status-tag">${label} · ${matchPhotos} 幅影像</span>`;
+      } else {
+        statusEl.innerHTML = "";
+      }
+    }
+
+    // Highlight active keyword chip
+    const qLower = ui.query.trim().toLowerCase();
+    document.querySelectorAll(".kw-chip").forEach((chip) => {
+      chip.classList.toggle("is-active", qLower !== "" && chip.dataset.kw.toLowerCase() === qLower);
+    });
+  }
+
+  function renderIndexDrawer(allGroups) {
+    const listEl = $("#drawer-list");
+    if (!listEl) return;
+    const filtered = allGroups.filter((g) => {
+      if (ui.drawerTab === "whole") return !g.isFragment;
+      if (ui.drawerTab === "fragment") return g.isFragment;
+      return true;
+    });
+
+    let html = "";
+    filtered.forEach((g, idx) => {
+      const c = g.case;
+      const t = parseTitle(c.title, g.isFragment);
+      const subBits = [c.location, c.designer].filter(Boolean);
+      const meta = subBits.length ? subBits.join(" · ") : (g.isFragment ? `局部切片 · ${formatDateDot(c.date)}` : formatDateDot(c.date));
+      const thumb = thumbUrl(c.id, g.files[0]);
+      html += `
+        <button type="button" class="drawer-item" data-jump-case="${esc(c.id)}">
+          <span class="drawer-idx">${String(idx + 1).padStart(2, "0")}</span>
+          <span class="drawer-thumb"><img src="${esc(thumb)}" alt="" loading="lazy" decoding="async" /></span>
+          <span class="drawer-info">
+            <span class="drawer-item-title">${esc(t.main)}</span>
+            <span class="drawer-item-meta">${esc(meta)}</span>
+          </span>
+          <span class="drawer-count">${g.files.length}P</span>
+        </button>`;
+    });
+
+    listEl.innerHTML = html || `<div class="empty"><p class="empty-sub">暂无对应目录</p></div>`;
+  }
+
+  function openIndexDrawer() {
+    renderIndexDrawer(collectedGroups());
+    $("#index-backdrop").classList.remove("hidden");
+    $("#index-drawer").classList.remove("hidden");
+    $("#btn-index-open").setAttribute("aria-expanded", "true");
+    document.body.classList.add("drawer-open");
+  }
+
+  function closeIndexDrawer() {
+    $("#index-backdrop").classList.add("hidden");
+    $("#index-drawer").classList.add("hidden");
+    $("#btn-index-open").setAttribute("aria-expanded", "false");
+    document.body.classList.remove("drawer-open");
+  }
+
+  function jumpToCase(caseId) {
+    closeIndexDrawer();
+    const needsReset = ui.filter !== "all" || ui.query.trim() !== "";
+    if (needsReset) {
+      ui.filter = "all";
+      ui.query = "";
+      const inp = $("#search-input");
+      if (inp) inp.value = "";
+      $("#search-clear").classList.add("hidden");
+      render();
+    }
+
+    requestAnimationFrame(() => {
+      let target = document.getElementById("entry-" + caseId);
+      if (!target) {
+        // Case may live inside a fragment band
+        const item = app.querySelector(`.gallery-item[data-view-photo="${CSS.escape(caseId)}"]`);
+        if (item) target = item;
+      }
+      if (target) {
+        target.scrollIntoView({ behavior: "smooth", block: "center" });
+        const highlightBox = target.closest(".folio-block") || target;
+        highlightBox.classList.remove("is-highlighted");
+        void highlightBox.offsetWidth;
+        highlightBox.classList.add("is-highlighted");
+      }
+    });
+  }
+
+  // ---------- Main Views: Shared Article Monograph vs Collection Stream ----------
 
   function renderSharedArticle(id) {
     const c = getCase(id);
+    const masthead = $("#masthead");
+    if (masthead) masthead.classList.add("hidden");
+    const modeSwitch = $("#mode-switch");
+    if (modeSwitch) modeSwitch.classList.add("hidden");
+    const btnSearch = $("#btn-search-toggle");
+    if (btnSearch) btnSearch.classList.add("hidden");
+    const btnIdx = $("#btn-index-open");
+    if (btnIdx) btnIdx.classList.add("hidden");
+
     const hb = $("#header-share");
-    if (hb && c) hb.textContent = "分享这篇";
+    if (hb && c) {
+      const fullSpan = hb.querySelector(".share-full");
+      if (fullSpan) fullSpan.textContent = "分享这篇";
+      else hb.textContent = "分享这篇";
+    }
+
     if (!c) {
-      app.innerHTML = `<div class="empty">没有找到这篇内容。<a href="${esc(siteBaseUrl())}">查看全部收藏</a></div>`;
+      app.innerHTML = `
+        <div class="empty">
+          <p class="empty-title">未找到该灵感档案</p>
+          <p class="empty-sub">链接可能已失效，或该条目尚未收录。</p>
+          <a class="empty-btn" href="${esc(siteBaseUrl())}">浏览全部灵感流</a>
+        </div>`;
       return;
     }
-    document.title = (c.title || "灵感收藏") + " · 灵感收藏";
-    app.innerHTML = projectBlockHtml(c, c.photos.slice(), true);
-    arrangeSingleBlocks(); // 单篇分享页只给色块定色，不并排
+
+    const isFrag = c.scope === "external";
+    const t = parseTitle(c.title, isFrag);
+    document.title = `${t.main} · 灵感流 · 开云空间设计`;
+
+    const specs = [
+      ["地点", c.location],
+      ["设计", c.designer],
+      ["面积", c.area],
+      ["摄影", c.photographer],
+      ["收录日期", formatDateDot(c.date)],
+    ].filter((pair) => pair[1]);
+
+    let gridHtml = "";
+    c.photos.forEach((f, i) => {
+      gridHtml += plateHtml(c.id, f, i, {
+        hoverLabel: `${String(i + 1).padStart(2, "0")} / ${String(c.photos.length).padStart(2, "0")}`,
+        sizes: "(max-width: 720px) 92vw, 48vw",
+      });
+    });
+
+    app.innerHTML = `
+      <article class="shared-article-view">
+        <div class="shared-back-row">
+          <a class="shared-back-link" href="${esc(siteBaseUrl())}">← 返回全部灵感流</a>
+        </div>
+
+        <header class="shared-hero">
+          <p class="shared-eyebrow">${isFrag ? "VISUAL FRAGMENT" : "ARCHITECTURAL MONOGRAPH"} · ${c.photos.length} PLATES</p>
+          <h1 class="shared-title">${esc(t.main)}</h1>
+          ${t.sub ? `<p class="shared-subtitle">${esc(t.sub)}</p>` : ""}
+          ${specs.length ? `
+            <div class="shared-specs">
+              ${specs.map(([k, v]) => `
+                <div class="shared-spec-item">
+                  <span class="shared-spec-label">${esc(k)}</span>
+                  <span class="shared-spec-val">${esc(v)}</span>
+                </div>`).join("")}
+            </div>` : ""}
+          ${c.text ? `<p class="shared-essay">${formatRichText(c.text)}</p>` : ""}
+          <div class="shared-hero-actions">
+            <button type="button" class="more-toggle" data-share-article="${esc(c.id)}">复制这篇链接</button>
+            ${c.url ? `<a class="folio-link-btn" href="${esc(c.url)}" target="_blank" rel="noopener">查看原文出处 ↗</a>` : ""}
+          </div>
+        </header>
+
+        <section class="project-block is-expanded" data-block="${esc(c.id)}" data-block-kind="folio">
+          <div class="project-grid shared-grid">${gridHtml}</div>
+        </section>
+
+        <div class="shared-end-cap">
+          <span class="folio-plate-count">END OF MONOGRAPH · ${c.photos.length} PLATES</span>
+          <a class="shared-end-link" href="${esc(siteBaseUrl())}">进入全部灵感流 →</a>
+        </div>
+      </article>`;
+
     layoutAllGrids();
   }
 
-  async function renderCollection() {
-    const groups = collectedGroups();
-    let uploads = [];
-    try {
-      uploads = await listUploads();
-    } catch (e) {
-      console.warn(e);
+  let renderSeq = 0;
+  async function render() {
+    const seq = ++renderSeq;
+    const sharedId = sharedArticleId();
+    if (sharedId) {
+      renderSharedArticle(sharedId);
+      return;
     }
+
+    cachedUploads = await listUploads();
+    if (seq !== renderSeq) return;
+
+    const allGroups = collectedGroups();
+    const filtered = filterGroups(allGroups);
+    updateMastheadAndCounts(allGroups, filtered, cachedUploads);
 
     let html = "";
-    for (const g of groups) {
-      html += projectBlockHtml(g.case, g.files, g.whole);
-    }
-    if (uploads.length) {
-      html += `<section class="project-block"><div class="project-grid">`;
-      for (const u of uploads) {
-        const url = URL.createObjectURL(u.blob);
-        html += `<button type="button" class="gallery-item" data-view-upload="${esc(u.id)}">
-          <img src="${url}" alt="" loading="lazy" decoding="async" />
-        </button>`;
+    if (ui.filter === "uploads") {
+      html = renderUploadsBandHtml(cachedUploads);
+    } else {
+      const segments = buildStreamSegments(filtered);
+      let folioSeq = 0;
+      let bandSeq = 0;
+      for (const seg of segments) {
+        if (seg.type === "folio") {
+          folioSeq++;
+          html += renderFolioHtml(seg.group, folioSeq);
+        } else {
+          bandSeq++;
+          html += renderFragmentBandHtml(seg.items, bandSeq);
+        }
       }
-      html += `</div></section>`;
+      if (ui.filter === "all" && !ui.query.trim() && cachedUploads.length) {
+        html += renderUploadsBandHtml(cachedUploads);
+      }
     }
+
+    if (!html) {
+      const q = ui.query.trim();
+      html = `
+        <div class="empty">
+          <p class="empty-title">${q ? `未检索到与「${esc(q)}」相关的灵感` : "当前分类下暂无内容"}</p>
+          <p class="empty-sub">可以尝试其他材质、空间或城市关键词，或回到全部灵感流。</p>
+          <button type="button" class="empty-btn" data-reset-filters>显示全部灵感</button>
+        </div>`;
+    }
+
     app.innerHTML = html;
-    arrangeSingleBlocks();
     layoutAllGrids();
   }
 
-  function caseTextHtml(c, file) {
-    const bits = [
-      c.location,
-      c.designer,
-      c.area,
-      c.photographer ? "摄影 " + c.photographer : "",
-    ].filter(Boolean);
-    const num = file && c.photos ? c.photos.indexOf(file) : -1;
-    const numLabel = num >= 0 ? String(num + 1).padStart(2, "0") : "";
-    return `
-      <p class="lb-kicker">${esc(numLabel)}</p>
-      <h2>${esc(c.title || "")}</h2>
-      <p class="lb-meta">${esc(bits.join(" · "))}</p>
-      ${c.text ? `<p class="lb-body">${esc(c.text)}</p>` : ""}
-      ${c.url ? `<p class="lb-link"><a href="${esc(c.url)}" target="_blank" rel="noopener">原文链接</a></p>` : ""}
-      <div class="lb-actions">
-        <button type="button" class="btn ghost sm" data-share-photo="${esc(c.id)}" data-file="${esc(file)}">分享这张</button>
-        <button type="button" class="btn ghost sm" data-share-article="${esc(c.id)}">分享这篇</button>
-      </div>`;
-  }
+  // ---------- Museum Darkroom Lightbox (Filmstrip + 2x Detail Zoom + Swipe) ----------
 
-  // ---------- 大图左右滑看 ----------
-  // lbList：当前可左右切换的图片序列；lbIndex：当前第几张。到头循环（最后一张再往后回到第一张）。
   let lbList = [];
   let lbIndex = 0;
   let lbReturnFocus = null;
+  let lbZoomed = false;
+  let lbInfoHidden = false;
+  let lbSuppressClickUntil = 0;
+
+  function caseColophonHtml(c, file) {
+    const isFrag = c.scope === "external";
+    const t = parseTitle(c.title, isFrag);
+    const num = file && c.photos ? c.photos.indexOf(file) : -1;
+    const total = c.photos ? c.photos.length : 1;
+    const kicker = num >= 0
+      ? `PLATE ${String(num + 1).padStart(2, "0")} / ${String(total).padStart(2, "0")}${c.date ? " · " + formatDateDot(c.date) : ""}`
+      : (c.date ? formatDateDot(c.date) : "ARCHIVE");
+
+    const specRows = [
+      ["地点", c.location],
+      ["设计", c.designer],
+      ["面积", c.area],
+      ["摄影", c.photographer],
+    ].filter((r) => r[1]);
+
+    return `
+      <p class="lb-kicker">${esc(kicker)}</p>
+      <h2>${esc(t.main)}</h2>
+      ${t.sub ? `<p class="lb-subtitle">${esc(t.sub)}</p>` : ""}
+      ${specRows.length ? `
+        <div class="lb-specs">
+          ${specRows.map(([k, v]) => `
+            <div class="lb-spec-row">
+              <span class="lb-spec-k">${esc(k)}</span>
+              <span class="lb-spec-v">${esc(v)}</span>
+            </div>`).join("")}
+        </div>` : ""}
+      ${c.text ? `<p class="lb-body">${formatRichText(c.text)}</p>` : ""}
+      <div class="lb-actions">
+        <div class="lb-actions-row">
+          <button type="button" class="lb-btn" data-share-photo="${esc(c.id)}" data-file="${esc(file)}">保存原图</button>
+          <button type="button" class="lb-btn lb-btn-subtle" data-share-article="${esc(c.id)}">复制单篇链接</button>
+        </div>
+        ${c.url ? `<a class="lb-source-link" href="${esc(c.url)}" target="_blank" rel="noopener">查看原文出处 ↗</a>` : ""}
+      </div>`;
+  }
+
+  function uploadColophonHtml(u) {
+    const cleanTitle = (u.name || "本机灵感图").replace(/\.[^.]+$/, "");
+    const added = u.added ? formatDateDot(u.added.slice(0, 10)) : "";
+    return `
+      <p class="lb-kicker">LOCAL UPLOAD${added ? " · " + esc(added) : ""}</p>
+      <h2>${esc(cleanTitle)}</h2>
+      <p class="lb-body">本机存入的本地灵感图，仅保存在当前浏览器的本地存储中。</p>
+      <div class="lb-actions">
+        <div class="lb-actions-row">
+          <button type="button" class="lb-btn" data-download-upload="${esc(u.id)}">保存原图</button>
+          <button type="button" class="lb-btn lb-btn-subtle lb-btn-danger" data-del-upload="${esc(u.id)}">移除这张</button>
+        </div>
+      </div>`;
+  }
 
   function lbPhotoEntry(caseId, file) {
     const c = getCase(caseId);
-    return { src: photoDataUrl(caseId, file), html: c ? caseTextHtml(c, file) : "", caseId, file };
+    const title = c ? parseTitle(c.title, c.scope === "external").main : "";
+    const src = photoDataUrl(caseId, file);
+    const thumb = gridUrl(caseId, file);
+    const d = dimOf(thumb) || dimOf(src);
+    const ar = d ? d[0] / d[1] : 1;
+    return {
+      src,
+      thumb,
+      ar,
+      title,
+      html: c ? caseColophonHtml(c, file) : "",
+      caseId,
+      file,
+    };
   }
 
-  // 墙上一个项目色块里收藏的全部照片（含「查看更多」里没展开的），按原顺序
-  function lbBlockEntries(block) {
-    const items = blockItemsInOrder(block.querySelector(".project-grid") || block);
-    const out = [];
-    for (const it of items) {
-      if (it.dataset.viewPhoto) {
-        out.push(lbPhotoEntry(it.dataset.viewPhoto, it.dataset.file));
-      } else if (it.dataset.viewUpload) {
-        const img = it.querySelector("img");
-        out.push({ src: img ? img.src : "", html: "", upload: it.dataset.viewUpload });
-      }
-    }
-    return out;
+  function lbUploadEntry(id) {
+    const u = cachedUploads.find((x) => x.id === id);
+    const src = u ? uploadUrlFor(u) : "";
+    const title = u ? (u.name || "本地灵感").replace(/\.[^.]+$/, "") : "";
+    return {
+      src,
+      thumb: src,
+      ar: 1,
+      title,
+      html: u ? uploadColophonHtml(u) : "",
+      upload: id,
+    };
   }
 
   function lbSame(a, b) {
@@ -1091,24 +1188,104 @@
     return a.caseId === b.caseId && a.file === b.file;
   }
 
-  // 打开某张图时决定左右滑的范围：
-  // - 同一项目收藏了多张：在该项目的全部照片里滑（包括预览没展开的）
-  // - 只有一张的收藏（如单张外部灵感）：在整面收藏墙的图片里滑，可滑到相邻的收藏图片
   function lbBuildList(target) {
     const block = target.closest(".project-block");
     if (!block) return { list: [], index: 0 };
-    const own = lbBlockEntries(block);
-    const key = target.dataset.viewPhoto
-      ? { caseId: target.dataset.viewPhoto, file: target.dataset.file }
-      : { upload: target.dataset.viewUpload };
-    if (own.length > 1) {
-      const idx = Math.max(0, own.findIndex((e) => lbSame(e, key)));
-      return { list: own, index: idx };
+    const kind = block.dataset.blockKind;
+
+    if (kind === "folio") {
+      const items = blockItemsInOrder(block.querySelector(".project-grid") || block);
+      const list = items
+        .filter((it) => it.dataset.viewPhoto)
+        .map((it) => lbPhotoEntry(it.dataset.viewPhoto, it.dataset.file));
+      const key = { caseId: target.dataset.viewPhoto, file: target.dataset.file };
+      const index = Math.max(0, list.findIndex((e) => lbSame(e, key)));
+      return { list, index };
     }
-    const wall = [];
-    app.querySelectorAll(".project-block").forEach((b) => wall.push(...lbBlockEntries(b)));
-    const idx = Math.max(0, wall.findIndex((e) => lbSame(e, key)));
-    return { list: wall, index: idx };
+
+    if (kind === "uploads") {
+      const list = cachedUploads.map((u) => lbUploadEntry(u.id));
+      const index = Math.max(0, list.findIndex((e) => e.upload === target.dataset.viewUpload));
+      return { list, index };
+    }
+
+    // Fragment band: browse seamlessly across all currently visible fragment plates
+    const list = [];
+    app.querySelectorAll('.project-block[data-block-kind="fragment-band"] .project-grid').forEach((grid) => {
+      blockItemsInOrder(grid).forEach((it) => {
+        if (it.dataset.viewPhoto) {
+          list.push(lbPhotoEntry(it.dataset.viewPhoto, it.dataset.file));
+        }
+      });
+    });
+    const key = { caseId: target.dataset.viewPhoto, file: target.dataset.file };
+    const index = Math.max(0, list.findIndex((e) => lbSame(e, key)));
+    return { list, index };
+  }
+
+  function setLbZoom(zoomed) {
+    lbZoomed = !!zoomed;
+    const stage = $("#lightbox-stage");
+    const img = $("#lightbox-img");
+    const btn = $("#lightbox-zoom");
+    if (stage) stage.classList.toggle("is-zoomed", lbZoomed);
+    if (btn) btn.setAttribute("aria-pressed", lbZoomed ? "true" : "false");
+    if (!lbZoomed && img) {
+      img.style.transform = "";
+      img.style.transformOrigin = "center center";
+    } else if (lbZoomed && img) {
+      img.style.transformOrigin = "center center";
+      img.style.transform = "scale(2)";
+    }
+  }
+
+  function setLbInfoHidden(hidden) {
+    lbInfoHidden = !!hidden;
+    const box = $("#lightbox");
+    const btn = $("#lightbox-toggle-info");
+    const lbl = $("#lightbox-info-label");
+    if (box) box.classList.toggle("is-info-hidden", lbInfoHidden);
+    if (btn) btn.setAttribute("aria-pressed", lbInfoHidden ? "true" : "false");
+    if (lbl) lbl.textContent = lbInfoHidden ? "显示信息" : "隐去信息";
+  }
+
+  function renderFilmstrip() {
+    const wrap = $("#lb-filmstrip-wrap");
+    const strip = $("#lb-filmstrip");
+    const box = $("#lightbox");
+    if (!wrap || !strip) return;
+    const show = lbList.length > 1;
+    wrap.classList.toggle("hidden", !show);
+    if (box) box.classList.toggle("is-no-strip", !show);
+    if (!show) {
+      strip.innerHTML = "";
+      return;
+    }
+    const mobile = window.matchMedia("(max-width: 820px)").matches;
+    const h = mobile ? 38 : 44;
+    strip.innerHTML = lbList
+      .map((entry, idx) => {
+        const w = Math.round(Math.max(30, Math.min(84, h * (entry.ar || 1))));
+        return `
+        <button type="button" class="lb-strip-item${idx === lbIndex ? " is-active" : ""}" style="width:${w}px" data-lb-jump="${idx}" aria-label="第 ${idx + 1} 张">
+          <img src="${esc(entry.thumb || entry.src)}" alt="" decoding="async" />
+        </button>`;
+      })
+      .join("");
+    syncFilmstripActive();
+  }
+
+  function syncFilmstripActive() {
+    const strip = $("#lb-filmstrip");
+    if (!strip) return;
+    const btns = strip.querySelectorAll(".lb-strip-item");
+    btns.forEach((b, i) => {
+      const active = i === lbIndex;
+      b.classList.toggle("is-active", active);
+      if (active) {
+        b.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
+      }
+    });
   }
 
   function lbRender(offsetPx) {
@@ -1116,39 +1293,58 @@
     const text = $("#lightbox-text");
     const cur = lbList[lbIndex];
     if (!cur) return;
-    if (img.getAttribute("src") !== cur.src) img.src = cur.src || "";
+
+    if (lbZoomed) setLbZoom(false);
+
+    if (img.getAttribute("src") !== cur.src) {
+      img.src = cur.src || "";
+    }
     text.innerHTML = cur.html || "";
     text.scrollTop = 0;
+
     const multi = lbList.length > 1;
     $("#lightbox-prev").classList.toggle("hidden", !multi);
     $("#lightbox-next").classList.toggle("hidden", !multi);
-    $("#lightbox-counter").textContent = multi ? (lbIndex + 1) + " / " + lbList.length : "";
-    img.style.transform = offsetPx ? "translateX(" + offsetPx + "px)" : "";
-    // 预加载相邻两张
+    $("#lightbox-counter").textContent = `${String(lbIndex + 1).padStart(2, "0")} / ${String(lbList.length).padStart(2, "0")}`;
+    $("#lightbox-top-title").textContent = cur.title || "";
+    img.style.transform = offsetPx ? `translateX(${offsetPx}px)` : "";
+
+    syncFilmstripActive();
+
     if (multi) {
       for (const d of [-1, 1]) {
         const e = lbList[(lbIndex + d + lbList.length) % lbList.length];
-        if (e && e.src) { const pre = new Image(); pre.src = e.src; }
+        if (e && e.src) {
+          const pre = new Image();
+          pre.src = e.src;
+        }
       }
     }
   }
 
   function lbStep(dir) {
-    if (lbList.length < 2) { lbRender(0); return; }
+    if (lbList.length < 2) {
+      lbRender(0);
+      return;
+    }
     lbIndex = (lbIndex + dir + lbList.length) % lbList.length;
     lbRender(0);
   }
 
-  function openLightbox(src, textHtml, list, index) {
+  function lbJump(idx) {
+    if (idx < 0 || idx >= lbList.length) return;
+    lbIndex = idx;
+    lbRender(0);
+  }
+
+  function openLightbox(list, index) {
+    if (!list || !list.length) return;
     const box = $("#lightbox");
     lbReturnFocus = document.activeElement;
-    if (list && list.length) {
-      lbList = list;
-      lbIndex = index || 0;
-    } else {
-      lbList = [{ src, html: textHtml || "" }];
-      lbIndex = 0;
-    }
+    lbList = list;
+    lbIndex = index || 0;
+    setLbZoom(false);
+    renderFilmstrip();
     lbRender(0);
     box.classList.remove("hidden");
     document.body.classList.add("lb-open");
@@ -1158,18 +1354,61 @@
     return !$("#lightbox").classList.contains("hidden");
   }
 
-  // 手指左右滑 / 鼠标拖动左右滑
-  function lbBindSwipe() {
+  function closeLightbox() {
+    const box = $("#lightbox");
+    if (!box || box.classList.contains("hidden")) return;
+    setLbZoom(false);
+    box.classList.add("hidden");
+    document.body.classList.remove("lb-open");
+    $("#lightbox-img").removeAttribute("src");
+    $("#lightbox-img").style.transform = "";
+    lbList = [];
+    lbIndex = 0;
+    if (lbReturnFocus && lbReturnFocus.focus && document.contains(lbReturnFocus)) {
+      try {
+        lbReturnFocus.focus({ preventScroll: true });
+      } catch (err) {}
+    }
+    lbReturnFocus = null;
+  }
+
+  function lbBindInteractions() {
     const stage = $("#lightbox-stage");
-    if (!stage) return;
+    const img = $("#lightbox-img");
+    if (!stage || !img) return;
+
+    // Mouse move panning while zoomed
+    stage.addEventListener("mousemove", (e) => {
+      if (!lbZoomed) return;
+      const rect = stage.getBoundingClientRect();
+      const px = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+      const py = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+      img.style.transformOrigin = `${(px * 100).toFixed(1)}% ${(py * 100).toFixed(1)}%`;
+    });
+
+    // Double click to zoom
+    img.addEventListener("dblclick", (e) => {
+      e.preventDefault();
+      setLbZoom(!lbZoomed);
+    });
+
+    // Swipe / Drag navigation
     let active = false, pid = null, sx = 0, sy = 0, dx = 0, moved = false, horizontal = null, t0 = 0;
     stage.addEventListener("pointerdown", (e) => {
+      if (lbZoomed) return;
       if (e.target.closest(".lightbox-nav")) return;
       if (e.pointerType === "mouse" && e.button !== 0) return;
-      active = true; pid = e.pointerId; sx = e.clientX; sy = e.clientY; dx = 0;
-      moved = false; horizontal = null; t0 = Date.now();
+      active = true;
+      pid = e.pointerId;
+      sx = e.clientX;
+      sy = e.clientY;
+      dx = 0;
+      moved = false;
+      horizontal = null;
+      t0 = Date.now();
       try { stage.setPointerCapture(pid); } catch (err) {}
     });
+
     stage.addEventListener("pointermove", (e) => {
       if (!active || e.pointerId !== pid) return;
       dx = e.clientX - sx;
@@ -1180,9 +1419,10 @@
       }
       if (horizontal) {
         moved = true;
-        if (lbList.length > 1) $("#lightbox-img").style.transform = "translateX(" + dx * 0.6 + "px)";
+        if (lbList.length > 1) img.style.transform = `translateX(${dx * 0.58}px)`;
       }
     });
+
     const finish = (e) => {
       if (!active || (e && e.pointerId !== pid)) return;
       active = false;
@@ -1191,74 +1431,188 @@
       const dt = Date.now() - t0;
       const threshold = Math.min(80, Math.max(40, stage.clientWidth * 0.12));
       if (horizontal && lbList.length > 1 && (Math.abs(dx) >= threshold || (Math.abs(dx) >= 24 && dt < 300))) {
-        lbSuppressClickUntil = Date.now() + 400;
-        lbStep(dx < 0 ? 1 : -1); // 向左滑 → 下一张；向右滑 → 上一张
+        lbSuppressClickUntil = Date.now() + 360;
+        lbStep(dx < 0 ? 1 : -1);
       } else {
-        if (moved) lbSuppressClickUntil = Date.now() + 400;
+        if (moved) lbSuppressClickUntil = Date.now() + 360;
         lbRender(0);
       }
     };
+
     stage.addEventListener("pointerup", finish);
     stage.addEventListener("pointercancel", finish);
     stage.addEventListener("dragstart", (e) => e.preventDefault());
-  }
-  let lbSuppressClickUntil = 0;
 
-  function closeLightbox() {
-    const box = $("#lightbox");
-    box.classList.add("hidden");
-    document.body.classList.remove("lb-open");
-    $("#lightbox-img").removeAttribute("src");
-    $("#lightbox-img").style.transform = "";
-    lbList = [];
-    lbIndex = 0;
-    if (lbReturnFocus && lbReturnFocus.focus && document.contains(lbReturnFocus)) {
-      try { lbReturnFocus.focus({ preventScroll: true }); } catch (err) {}
-    }
-    lbReturnFocus = null;
-  }
-
-  let renderSeq = 0;
-  async function render() {
-    const seq = ++renderSeq;
-    state.view = "collection";
-    const sharedId = sharedArticleId();
-    if (sharedId) {
-      renderSharedArticle(sharedId);
-      return;
-    }
-    if (state.view === "collection") {
-      // 单张收藏可能不是封面图，需要该案例的完整图片数据
-      const ids = new Set();
-      for (const [k, v] of Object.entries(state.photos)) {
-        if (v) ids.add(k.slice(0, k.indexOf("::")));
-      }
-      await Promise.all([...ids].map((id) => ensureCasePhotos(id).catch((e) => console.warn(e))));
-      if (seq !== renderSeq) return;
-      await renderCollection();
-      return;
-    }
-    if (state.detailId) {
-      const c = getCase(state.detailId);
-      if (c) {
-        try {
-          await ensureCasePhotos(c.id);
-        } catch (e) {
-          console.error(e);
-          toast("图片数据读取失败");
-        }
-        if (seq !== renderSeq) return;
-        renderDetail(c);
+    // Click backdrop area to exit zoom or close
+    stage.addEventListener("click", (e) => {
+      if (Date.now() < lbSuppressClickUntil) return;
+      if (e.target.closest(".lightbox-nav")) return;
+      if (lbZoomed) {
+        setLbZoom(false);
         return;
       }
-      state.detailId = null;
-    }
-    renderDailyList();
+      if (e.target === stage || e.target.id === "lightbox-img-frame") {
+        closeLightbox();
+      }
+    });
   }
 
+  // ---------- Search Panel ----------
+
+  function setSearchOpen(open) {
+    const panel = $("#search-panel");
+    const btn = $("#btn-search-toggle");
+    const input = $("#search-input");
+    if (!panel || !btn) return;
+    panel.classList.toggle("hidden", !open);
+    btn.setAttribute("aria-expanded", open ? "true" : "false");
+    if (open && input) {
+      setTimeout(() => input.focus(), 30);
+    }
+  }
+
+  function scrollToResultsIfScrolled() {
+    const bar = $("#filter-bar");
+    if (!bar) return;
+    const top = bar.getBoundingClientRect().top;
+    if (top < 0) {
+      const header = $("#site-header");
+      const offset = (header ? header.offsetHeight : 60) + 12;
+      window.scrollTo({ top: Math.max(0, window.scrollY + top - offset), behavior: "smooth" });
+    }
+  }
+
+  function applyQuery(q) {
+    ui.query = q;
+    const clearBtn = $("#search-clear");
+    if (clearBtn) clearBtn.classList.toggle("hidden", !q.trim());
+    render();
+    if (q.trim()) scrollToResultsIfScrolled();
+  }
+
+  // ---------- Local File Upload & Drag-and-Drop ----------
+
+  async function onFilesSelected(files) {
+    if (!files || !files.length) return;
+    let added = 0;
+    for (const f of files) {
+      if (!f.type || !f.type.startsWith("image/")) continue;
+      await addUpload(f);
+      added++;
+    }
+    if (added > 0) {
+      toast(`已存入 ${added} 张本地灵感`);
+      render();
+    }
+  }
+
+  function bindDragDrop() {
+    const overlay = $("#drop-overlay");
+    if (!overlay) return;
+    let depth = 0;
+    window.addEventListener("dragenter", (e) => {
+      if (!e.dataTransfer || !Array.from(e.dataTransfer.types || []).includes("Files")) return;
+      e.preventDefault();
+      depth++;
+      overlay.classList.remove("hidden");
+    });
+    window.addEventListener("dragover", (e) => {
+      if (!e.dataTransfer || !Array.from(e.dataTransfer.types || []).includes("Files")) return;
+      e.preventDefault();
+    });
+    window.addEventListener("dragleave", () => {
+      depth = Math.max(0, depth - 1);
+      if (depth === 0) overlay.classList.add("hidden");
+    });
+    window.addEventListener("drop", (e) => {
+      e.preventDefault();
+      depth = 0;
+      overlay.classList.add("hidden");
+      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+        onFilesSelected(e.dataTransfer.files);
+      }
+    });
+  }
+
+  // ---------- Scroll Progress Bar ----------
+
+  function bindScrollProgress() {
+    const bar = $("#scroll-progress-bar");
+    if (!bar) return;
+    let ticking = false;
+    const update = () => {
+      ticking = false;
+      const doc = document.documentElement;
+      const max = doc.scrollHeight - window.innerHeight;
+      const pct = max > 0 ? Math.min(100, Math.max(0, (window.scrollY / max) * 100)) : 0;
+      bar.style.width = pct.toFixed(2) + "%";
+    };
+    window.addEventListener("scroll", () => {
+      if (!ticking) {
+        ticking = true;
+        requestAnimationFrame(update);
+      }
+    }, { passive: true });
+    update();
+  }
+
+  // ---------- Global Click & Keyboard Delegation ----------
+
   function onClick(e) {
-    const t = e.target.closest("[data-view-photo],[data-view-upload],[data-view],[data-open],[data-back],[data-toggle-article],[data-toggle-photo],[data-share-photo],[data-share-article],[data-del-upload],[data-close-lightbox],[data-expand-block],[data-share-board]");
+    const t = e.target.closest(
+      "[data-view-photo],[data-view-upload],[data-expand-block],[data-share-photo],[data-share-article],[data-share-board],[data-set-mode],[data-filter],[data-kw],[data-reset-filters],[data-drawer-tab],[data-jump-case],[data-lb-jump],[data-del-upload],[data-download-upload]"
+    );
     if (!t) return;
+
+    if (t.dataset.setMode) {
+      applyMode(t.dataset.setMode);
+      return;
+    }
+
+    if (t.dataset.filter) {
+      ui.filter = t.dataset.filter;
+      render();
+      return;
+    }
+
+    if (t.dataset.kw !== undefined) {
+      const kw = t.dataset.kw;
+      const nextQ = ui.query.trim().toLowerCase() === kw.toLowerCase() ? "" : kw;
+      const inp = $("#search-input");
+      if (inp) inp.value = nextQ;
+      applyQuery(nextQ);
+      return;
+    }
+
+    if (t.hasAttribute("data-reset-filters")) {
+      ui.filter = "all";
+      ui.query = "";
+      const inp = $("#search-input");
+      if (inp) inp.value = "";
+      const clearBtn = $("#search-clear");
+      if (clearBtn) clearBtn.classList.add("hidden");
+      render();
+      return;
+    }
+
+    if (t.dataset.drawerTab) {
+      ui.drawerTab = t.dataset.drawerTab;
+      document.querySelectorAll(".drawer-tab").forEach((b) => {
+        b.classList.toggle("is-active", b.dataset.drawerTab === ui.drawerTab);
+      });
+      renderIndexDrawer(collectedGroups());
+      return;
+    }
+
+    if (t.dataset.jumpCase) {
+      jumpToCase(t.dataset.jumpCase);
+      return;
+    }
+
+    if (t.dataset.lbJump !== undefined) {
+      lbJump(Number(t.dataset.lbJump));
+      return;
+    }
 
     if (t.dataset.expandBlock) {
       const id = t.dataset.expandBlock;
@@ -1267,117 +1621,229 @@
       if (expand) expandedBlocks.add(id);
       else expandedBlocks.delete(id);
       if (sec) {
+        const c = getCase(id);
+        const total = c ? c.photos.length : 0;
+        const extraCount = Math.max(0, total - PREVIEW_LIMIT);
         sec.classList.toggle("is-expanded", expand);
         t.setAttribute("aria-expanded", expand ? "true" : "false");
-        t.textContent = expand ? "收起" : "查看更多";
-        const grid = sec && sec.querySelector(".project-grid");
+        const label = t.querySelector(".more-label");
+        if (label) label.textContent = expand ? "收起至精选 5 幅" : `展开其余 ${extraCount} 幅`;
+        const countEl = sec.querySelector(".folio-plate-count");
+        if (countEl && total) countEl.textContent = `${expand ? total : `${PREVIEW_LIMIT} / ${total}`} PLATES`;
+        const grid = sec.querySelector(".project-grid");
         if (grid) layoutGrid(grid);
         if (!expand) {
-          // 收起后如果区块顶部跑到视口上方，滚回到区块开头
           const r = sec.getBoundingClientRect();
-          if (r.top < 0) window.scrollTo({ top: window.scrollY + r.top - 72, behavior: "smooth" });
+          if (r.top < 0) window.scrollTo({ top: window.scrollY + r.top - 74, behavior: "smooth" });
         }
       }
       return;
     }
+
     if (t.dataset.viewPhoto) {
-      const c = getCase(t.dataset.viewPhoto);
-      const file = t.dataset.file;
-      const src = photoDataUrl(t.dataset.viewPhoto, file);
       const nav = lbBuildList(t);
-      openLightbox(src, c ? caseTextHtml(c, file) : "", nav.list, nav.index);
+      openLightbox(nav.list, nav.index);
       return;
     }
+
     if (t.dataset.viewUpload) {
-      const img = t.querySelector("img");
       const nav = lbBuildList(t);
-      openLightbox(img ? img.src : "", "", nav.list, nav.index);
+      openLightbox(nav.list, nav.index);
       return;
     }
-    if (t.dataset.view) {
-      setView(t.dataset.view);
-      return;
-    }
-    if (t.hasAttribute("data-back")) {
-      state.detailId = null;
-      render();
-      return;
-    }
-    if (t.dataset.open) {
-      openDetail(t.dataset.open);
-      return;
-    }
-    if (t.dataset.toggleArticle) {
-      toggleArticle(t.dataset.toggleArticle);
-      return;
-    }
-    if (t.dataset.togglePhoto) {
-      togglePhoto(t.dataset.togglePhoto, t.dataset.file);
-      return;
-    }
+
     if (t.dataset.sharePhoto) {
       sharePhoto(t.dataset.sharePhoto, t.dataset.file);
       return;
     }
+
     if (t.dataset.shareArticle) {
       shareArticle(t.dataset.shareArticle);
       return;
     }
+
     if (t.hasAttribute("data-share-board")) {
-      const sharedId = sharedArticleId();
-      if (sharedId && getCase(sharedId)) shareArticle(sharedId);
+      const sid = sharedArticleId();
+      if (sid && getCase(sid)) shareArticle(sid);
       else shareBoard();
       return;
     }
+
+    if (t.dataset.downloadUpload) {
+      const u = cachedUploads.find((x) => x.id === t.dataset.downloadUpload);
+      if (u && u.blob) {
+        downloadBlob(u.blob, nameForBlob(safeName(u.name || "local-inspiration"), u.blob));
+        toast("已保存本地原图");
+      }
+      return;
+    }
+
     if (t.dataset.delUpload) {
-      deleteUpload(t.dataset.delUpload).then(() => {
-        toast("已移除");
+      const id = t.dataset.delUpload;
+      deleteUpload(id).then(() => {
+        closeLightbox();
+        toast("已移除这张本地灵感");
         render();
       });
     }
   }
 
-  async function onFilesSelected(files) {
-    if (!files || !files.length) return;
-    for (const f of files) {
-      if (!f.type.startsWith("image/")) continue;
-      await addUpload(f);
-    }
-    toast("已加入灵感");
-    if (state.view !== "collection") setView("collection");
-    else render();
-  }
+  // ---------- Init ----------
 
   async function init() {
     if (!window.CASES_DATA) throw new Error("缺少 cases-data.js");
     DATA = window.CASES_DATA;
     loadState();
+    loadUiPrefs();
+    applyTheme(ui.theme);
+    applyMode(ui.mode);
 
     document.addEventListener("click", onClick);
+
+    // Brand click: on main view scroll smoothly to top & clear query
+    const brandHome = $("#brand-home");
+    if (brandHome) {
+      brandHome.addEventListener("click", (e) => {
+        if (!sharedArticleId()) {
+          e.preventDefault();
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        } else {
+          brandHome.href = siteBaseUrl();
+        }
+      });
+    }
+
+    // Header tools
+    const btnTheme = $("#btn-theme-toggle");
+    if (btnTheme) {
+      btnTheme.addEventListener("click", () => {
+        applyTheme(ui.theme === "dark" ? "light" : "dark");
+        toast(ui.theme === "dark" ? "已切换至暗房模式" : "已切换至白昼画廊");
+      });
+    }
+
+    const btnSearch = $("#btn-search-toggle");
+    if (btnSearch) {
+      btnSearch.addEventListener("click", () => {
+        const isOpen = !$("#search-panel").classList.contains("hidden");
+        setSearchOpen(!isOpen);
+      });
+    }
+
+    const searchInput = $("#search-input");
+    if (searchInput) {
+      let debounce = null;
+      searchInput.addEventListener("input", () => {
+        clearTimeout(debounce);
+        debounce = setTimeout(() => applyQuery(searchInput.value), 120);
+      });
+    }
+
+    const searchClear = $("#search-clear");
+    if (searchClear) {
+      searchClear.addEventListener("click", () => {
+        if (searchInput) searchInput.value = "";
+        applyQuery("");
+        if (searchInput) searchInput.focus();
+      });
+    }
+
+    // Index Drawer
+    const btnIndexOpen = $("#btn-index-open");
+    if (btnIndexOpen) btnIndexOpen.addEventListener("click", openIndexDrawer);
+    const btnIndexClose = $("#btn-index-close");
+    if (btnIndexClose) btnIndexClose.addEventListener("click", closeIndexDrawer);
+    const backdrop = $("#index-backdrop");
+    if (backdrop) backdrop.addEventListener("click", closeIndexDrawer);
+
+    // Local Upload button & input
+    const btnUpload = $("#btn-upload-local");
+    const fileInput = $("#file-inspiration");
+    if (btnUpload && fileInput) {
+      btnUpload.addEventListener("click", () => fileInput.click());
+      fileInput.addEventListener("change", () => {
+        onFilesSelected(fileInput.files);
+        fileInput.value = "";
+      });
+    }
+    bindDragDrop();
+
+    // Back to top
+    const btnTop = $("#btn-back-top");
+    if (btnTop) {
+      btnTop.addEventListener("click", () => window.scrollTo({ top: 0, behavior: "smooth" }));
+    }
+
+    // Lightbox controls
     const closeBtn = $("#lightbox-close");
     if (closeBtn) closeBtn.addEventListener("click", closeLightbox);
-    const box = $("#lightbox");
-    if (box) box.addEventListener("click", (e) => {
-      if (Date.now() < lbSuppressClickUntil) return;
-      if (e.target === box) closeLightbox();
-    });
     const prevBtn = $("#lightbox-prev");
-    const nextBtn = $("#lightbox-next");
     if (prevBtn) prevBtn.addEventListener("click", () => lbStep(-1));
+    const nextBtn = $("#lightbox-next");
     if (nextBtn) nextBtn.addEventListener("click", () => lbStep(1));
-    lbBindSwipe();
+    const zoomBtn = $("#lightbox-zoom");
+    if (zoomBtn) zoomBtn.addEventListener("click", () => setLbZoom(!lbZoomed));
+    const infoBtn = $("#lightbox-toggle-info");
+    if (infoBtn) infoBtn.addEventListener("click", () => setLbInfoHidden(!lbInfoHidden));
+    lbBindInteractions();
+
+    // Global Keyboard Navigation
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") { closeLightbox(); return; }
+      const tag = (e.target && e.target.tagName) || "";
+      const typing = tag === "INPUT" || tag === "TEXTAREA";
+
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        if (!sharedArticleId()) {
+          e.preventDefault();
+          setSearchOpen(true);
+        }
+        return;
+      }
+
+      if (e.key === "/" && !typing && !lbIsOpen() && !sharedArticleId()) {
+        e.preventDefault();
+        setSearchOpen(true);
+        return;
+      }
+
+      if (e.key === "Escape") {
+        if (lbIsOpen()) {
+          if (lbZoomed) setLbZoom(false);
+          else closeLightbox();
+          return;
+        }
+        if (!$("#index-drawer").classList.contains("hidden")) {
+          closeIndexDrawer();
+          return;
+        }
+        if (!$("#search-panel").classList.contains("hidden")) {
+          setSearchOpen(false);
+          return;
+        }
+      }
+
       if (!lbIsOpen()) return;
-      if (e.key === "ArrowLeft") { e.preventDefault(); lbStep(-1); }
-      else if (e.key === "ArrowRight") { e.preventDefault(); lbStep(1); }
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        lbStep(-1);
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        lbStep(1);
+      } else if (e.key.toLowerCase() === "z" && !typing) {
+        e.preventDefault();
+        setLbZoom(!lbZoomed);
+      } else if (e.key.toLowerCase() === "i" && !typing) {
+        e.preventDefault();
+        setLbInfoHidden(!lbInfoHidden);
+      }
     });
 
-    render();
+    bindScrollProgress();
+    await render();
   }
 
   init().catch((e) => {
     console.error(e);
-    app.innerHTML = `<div class="empty">加载失败：${esc(e.message || e)}</div>`;
+    app.innerHTML = `<div class="empty"><p class="empty-title">加载失败</p><p class="empty-sub">${esc(e.message || e)}</p></div>`;
   });
 })();

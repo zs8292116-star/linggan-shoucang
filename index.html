@@ -2,39 +2,267 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="color-scheme" content="light" />
-  <title>灵感收藏 · 开云空间设计</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="theme-color" content="#f9f8f5" id="meta-theme-color" />
+  <meta name="description" content="开云空间设计视觉灵感档案：全球建筑与室内空间案例精读、材质构造与光影切片。" />
+  <title>灵感流 · 开云空间设计</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 56'%3E%3Crect width='64' height='56' fill='%23141311'/%3E%3Crect x='4' y='6' width='56' height='6' fill='%23f9f8f5'/%3E%3Crect x='4' y='24' width='56' height='6' fill='%23f9f8f5'/%3E%3Crect x='4' y='46' width='56' height='5' fill='%23f9f8f5'/%3E%3Crect x='14' y='10' width='4' height='38' fill='%23f9f8f5'/%3E%3Crect x='28' y='10' width='2.5' height='28' fill='%23f9f8f5'/%3E%3C/svg%3E" />
+  <script>
+    (function () {
+      try {
+        var raw = localStorage.getItem("kaiyun-ui-v2");
+        if (raw) {
+          var ui = JSON.parse(raw);
+          if (ui && ui.theme === "dark") {
+            document.documentElement.setAttribute("data-theme", "dark");
+            var m = document.getElementById("meta-theme-color");
+            if (m) m.setAttribute("content", "#0f0f0e");
+          }
+        }
+      } catch (e) {}
+    })();
+  </script>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <header class="app-header">
+  <header class="site-header" id="site-header">
     <div class="header-inner">
-      <div class="brand">
-        <span class="studio">开云空间设计</span>
-        <h1>灵感收藏</h1>
+      <a href="./" class="brand-lockup" id="brand-home" aria-label="开云空间设计 · 灵感流">
+        <svg class="brand-mark" viewBox="0 0 64 56" fill="none" aria-hidden="true">
+          <rect x="0" y="2" width="64" height="7" fill="currentColor" />
+          <rect x="0" y="22" width="64" height="7" fill="currentColor" />
+          <rect x="0" y="48" width="64" height="6" fill="currentColor" />
+          <rect x="11" y="7" width="4" height="16" fill="currentColor" />
+          <rect x="11" y="27" width="4" height="22" fill="currentColor" />
+          <rect x="27" y="7" width="2.4" height="16" fill="currentColor" />
+          <rect x="27" y="27" width="2.4" height="14" fill="currentColor" />
+          <line x1="28" y1="40" x2="13" y2="49" stroke="currentColor" stroke-width="2" />
+          <line x1="28" y1="40" x2="64" y2="40" stroke="currentColor" stroke-width="1.6" />
+        </svg>
+        <span class="brand-copy">
+          <span class="brand-studio">
+            <span class="brand-full">开云空间设计</span>
+            <span class="brand-short" aria-hidden="true">开云</span>
+          </span>
+          <span class="brand-sub">KAIYUN ARCHIVE</span>
+        </span>
+      </a>
+
+      <nav class="header-tools" aria-label="视图与工具">
+        <div class="mode-switch" id="mode-switch" role="group" aria-label="浏览模式">
+          <button type="button" class="mode-btn" data-set-mode="editorial" aria-pressed="true">画册</button>
+          <button type="button" class="mode-btn" data-set-mode="wall" aria-pressed="false">图墙</button>
+        </div>
+
+        <button type="button" class="tool-btn" id="btn-search-toggle" aria-expanded="false" aria-controls="search-panel" title="检索灵感 (/)">
+          <svg class="ico" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <circle cx="9" cy="9" r="5.75" stroke="currentColor" stroke-width="1.35" />
+            <path d="M13.4 13.4L17 17" stroke="currentColor" stroke-width="1.35" stroke-linecap="square" />
+          </svg>
+          <span class="tool-label">检索</span>
+        </button>
+
+        <button type="button" class="tool-btn" id="btn-index-open" aria-expanded="false" aria-controls="index-drawer" title="打开目录索引">
+          <svg class="ico" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M3 5h14M3 10h10M3 15h14" stroke="currentColor" stroke-width="1.35" stroke-linecap="square" />
+          </svg>
+          <span class="tool-label">目录</span>
+        </button>
+
+        <button type="button" class="tool-btn tool-btn-icon" id="btn-theme-toggle" aria-label="切换暗房模式" title="切换白昼 / 暗房模式">
+          <svg class="ico ico-sun" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <circle cx="10" cy="10" r="3.6" stroke="currentColor" stroke-width="1.35" />
+            <path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M15.3 4.7l-1.4 1.4M6.1 13.9l-1.4 1.4" stroke="currentColor" stroke-width="1.3" stroke-linecap="square" />
+          </svg>
+          <svg class="ico ico-moon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M15.6 12.6A6.2 6.2 0 0 1 7.4 4.4a6.4 6.4 0 1 0 8.2 8.2Z" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round" />
+          </svg>
+        </button>
+
+        <button type="button" class="header-share" id="header-share" data-share-board><span class="share-full">分享收藏</span><span class="share-short" aria-hidden="true">分享</span></button>
+      </nav>
+    </div>
+
+    <div class="search-panel hidden" id="search-panel">
+      <div class="search-panel-inner">
+        <div class="search-input-wrap">
+          <svg class="ico search-ico" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <circle cx="9" cy="9" r="5.75" stroke="currentColor" stroke-width="1.35" />
+            <path d="M13.4 13.4L17 17" stroke="currentColor" stroke-width="1.35" stroke-linecap="square" />
+          </svg>
+          <input type="search" id="search-input" class="search-input" placeholder="检索项目、设计师、城市、材质或空间关键词（如：壁炉、洞石、木作、马德里…）" autocomplete="off" spellcheck="false" />
+          <button type="button" class="search-clear hidden" id="search-clear" aria-label="清空搜索">清空</button>
+          <span class="search-kbd" aria-hidden="true">ESC</span>
+        </div>
+        <div class="search-tags" id="search-tags" aria-label="常用材质与空间关键词">
+          <span class="search-tags-label">常用索引</span>
+          <button type="button" class="kw-chip" data-kw="石材">石材</button>
+          <button type="button" class="kw-chip" data-kw="大理石">大理石</button>
+          <button type="button" class="kw-chip" data-kw="洞石">洞石</button>
+          <button type="button" class="kw-chip" data-kw="木">木作</button>
+          <button type="button" class="kw-chip" data-kw="壁炉">壁炉</button>
+          <button type="button" class="kw-chip" data-kw="弧">弧墙</button>
+          <button type="button" class="kw-chip" data-kw="绿">绿调</button>
+          <button type="button" class="kw-chip" data-kw="框景">框景</button>
+          <button type="button" class="kw-chip" data-kw="餐厅">餐厅</button>
+          <button type="button" class="kw-chip" data-kw="卧室">卧室</button>
+          <button type="button" class="kw-chip" data-kw="中岛">中岛</button>
+          <button type="button" class="kw-chip" data-kw="别墅">经典别墅</button>
+        </div>
       </div>
-      <button type="button" class="header-share" id="header-share" data-share-board>分享收藏</button>
+    </div>
+
+    <div class="scroll-progress" aria-hidden="true">
+      <div class="scroll-progress-bar" id="scroll-progress-bar"></div>
     </div>
   </header>
 
-
   <input type="file" id="file-inspiration" class="sr-only" accept="image/*" multiple />
+
+  <section class="masthead" id="masthead">
+    <div class="masthead-inner">
+      <div class="masthead-top">
+        <div class="masthead-title-block">
+          <p class="masthead-eyebrow">ARCHITECTURAL VISUAL ARCHIVE · BEIJING</p>
+          <div class="masthead-heading-row">
+            <h1>灵感流</h1>
+            <span class="masthead-en">Inspiration Stream</span>
+          </div>
+        </div>
+        <div class="masthead-colophon">
+          <p class="masthead-stats" id="masthead-stats"></p>
+          <div class="masthead-meta-actions">
+            <span class="masthead-updated" id="masthead-updated"></span>
+            <button type="button" class="text-action" id="btn-upload-local">+ 存入本地灵感</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="filter-bar" id="filter-bar">
+        <div class="filter-tabs" role="tablist" aria-label="灵感分类">
+          <button type="button" class="filter-tab" role="tab" data-filter="all" aria-selected="true">
+            全部 <sup class="tab-count" data-count-for="all">0</sup>
+          </button>
+          <button type="button" class="filter-tab" role="tab" data-filter="whole" aria-selected="false">
+            整案精读 <sup class="tab-count" data-count-for="whole">0</sup>
+          </button>
+          <button type="button" class="filter-tab" role="tab" data-filter="fragment" aria-selected="false">
+            局部切片 <sup class="tab-count" data-count-for="fragment">0</sup>
+          </button>
+          <button type="button" class="filter-tab hidden" role="tab" data-filter="uploads" id="tab-uploads" aria-selected="false">
+            本地存入 <sup class="tab-count" data-count-for="uploads">0</sup>
+          </button>
+        </div>
+        <div class="filter-status" id="filter-status"></div>
+      </div>
+    </div>
+  </section>
 
   <main id="app" aria-live="polite"></main>
 
-  <div class="lightbox hidden" id="lightbox" role="dialog" aria-modal="true" aria-label="图片">
-    <button type="button" class="lightbox-close" id="lightbox-close" aria-label="关闭">关闭</button>
-    <div class="lightbox-stage" id="lightbox-stage">
-      <img id="lightbox-img" alt="" draggable="false" />
-      <button type="button" class="lightbox-nav lightbox-prev" id="lightbox-prev" aria-label="上一张">‹</button>
-      <button type="button" class="lightbox-nav lightbox-next" id="lightbox-next" aria-label="下一张">›</button>
-      <div class="lightbox-counter" id="lightbox-counter" aria-live="polite"></div>
+  <footer class="site-footer" id="site-footer">
+    <div class="footer-inner">
+      <div class="footer-left">
+        <span class="footer-brand">开云空间设计 · KAIYUN SPACE DESIGN</span>
+        <span class="footer-note-text">私用建筑与空间视觉参考档案，请勿将原图用于公开商用传播。</span>
+      </div>
+      <button type="button" class="back-top-btn" id="btn-back-top" aria-label="回到顶部">
+        <span>回到顶部</span>
+        <svg class="ico" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <path d="M8 13V3.5M4 7.5L8 3.5l4 4" stroke="currentColor" stroke-width="1.3" stroke-linecap="square" />
+        </svg>
+      </button>
     </div>
-    <div class="lightbox-text" id="lightbox-text"></div>
+  </footer>
+
+  <!-- 目录索引抽屉 -->
+  <div class="drawer-backdrop hidden" id="index-backdrop" aria-hidden="true"></div>
+  <aside class="index-drawer hidden" id="index-drawer" role="dialog" aria-modal="true" aria-label="灵感目录索引">
+    <div class="drawer-head">
+      <div class="drawer-head-title">
+        <span class="drawer-eyebrow">CURATED INDEX</span>
+        <h2>档案目录</h2>
+      </div>
+      <button type="button" class="drawer-close" id="btn-index-close" aria-label="关闭目录">
+        <svg class="ico" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <path d="M5 5l10 10M15 5L5 15" stroke="currentColor" stroke-width="1.35" stroke-linecap="square" />
+        </svg>
+      </button>
+    </div>
+    <div class="drawer-subtabs" id="drawer-subtabs">
+      <button type="button" class="drawer-tab is-active" data-drawer-tab="all">全部目录</button>
+      <button type="button" class="drawer-tab" data-drawer-tab="whole">整案精读</button>
+      <button type="button" class="drawer-tab" data-drawer-tab="fragment">局部切片</button>
+    </div>
+    <div class="drawer-list" id="drawer-list"></div>
+  </aside>
+
+  <!-- 暗房沉浸品鉴器 (Lightbox) -->
+  <div class="lightbox hidden" id="lightbox" role="dialog" aria-modal="true" aria-label="高清大图品鉴">
+    <div class="lb-topbar">
+      <div class="lb-top-left">
+        <span class="lb-top-counter" id="lightbox-counter" aria-live="polite"></span>
+        <span class="lb-top-title" id="lightbox-top-title"></span>
+      </div>
+      <div class="lb-top-right">
+        <button type="button" class="lb-ctrl-btn" id="lightbox-zoom" aria-pressed="false" title="放大检视细节 (Z)">
+          <svg class="ico" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <circle cx="9" cy="9" r="5.5" stroke="currentColor" stroke-width="1.35" />
+            <path d="M9 6.6v4.8M6.6 9h4.8M13.2 13.2L17 17" stroke="currentColor" stroke-width="1.35" stroke-linecap="square" />
+          </svg>
+          <span>放大</span>
+        </button>
+        <button type="button" class="lb-ctrl-btn" id="lightbox-toggle-info" aria-pressed="false" title="纯净看图 / 显示信息 (I)">
+          <svg class="ico" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <rect x="2.75" y="4" width="14.5" height="12" stroke="currentColor" stroke-width="1.35" />
+            <path d="M12.25 4v12" stroke="currentColor" stroke-width="1.35" />
+          </svg>
+          <span id="lightbox-info-label">隐去信息</span>
+        </button>
+        <button type="button" class="lb-close-btn" id="lightbox-close" aria-label="关闭大图 (ESC)">
+          <svg class="ico" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M5 5l10 10M15 5L5 15" stroke="currentColor" stroke-width="1.4" stroke-linecap="square" />
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="lb-body-grid">
+      <div class="lightbox-stage-wrap">
+        <div class="lightbox-stage" id="lightbox-stage">
+          <div class="lb-img-frame" id="lightbox-img-frame">
+            <img id="lightbox-img" alt="" draggable="false" />
+          </div>
+          <button type="button" class="lightbox-nav lightbox-prev" id="lightbox-prev" aria-label="上一张">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M14.5 5.5L8 12l6.5 6.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="square" />
+            </svg>
+          </button>
+          <button type="button" class="lightbox-nav lightbox-next" id="lightbox-next" aria-label="下一张">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M9.5 5.5L16 12l-6.5 6.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="square" />
+            </svg>
+          </button>
+        </div>
+        <div class="lb-filmstrip-wrap hidden" id="lb-filmstrip-wrap">
+          <div class="lb-filmstrip" id="lb-filmstrip" role="listbox" aria-label="同组图集缩略条"></div>
+        </div>
+      </div>
+
+      <aside class="lightbox-text" id="lightbox-text"></aside>
+    </div>
   </div>
 
-  <div class="toast" id="toast" role="status"></div>
+  <!-- 拖拽上传提示遮罩 -->
+  <div class="drop-overlay hidden" id="drop-overlay" aria-hidden="true">
+    <div class="drop-overlay-box">
+      <p class="drop-eyebrow">LOCAL INSPIRATION</p>
+      <p class="drop-title">松开即可存入本地灵感流</p>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="data/cases-data.js"></script>
   <script src="data/image-files.js"></script>
