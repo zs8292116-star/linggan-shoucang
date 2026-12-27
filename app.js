@@ -6,6 +6,11 @@
   const DB_NAME = "kaiyun-inspiration";
   const DB_STORE = "uploads";
   const PREVIEW_LIMIT = 5;
+  const WALL_PREVIEW_LIMIT = 8;
+
+  function activePreviewLimit() {
+    return ui.mode === "wall" ? WALL_PREVIEW_LIMIT : PREVIEW_LIMIT;
+  }
 
   let DATA = { studio: "", title: "", updated: "", cases: [] };
   let state = {
@@ -149,14 +154,18 @@
     saveUiPrefs();
   }
 
-  function applyMode(mode) {
+  function applyMode(mode, shouldRender) {
     ui.mode = mode === "wall" ? "wall" : "editorial";
     document.body.classList.toggle("mode-wall", ui.mode === "wall");
     document.querySelectorAll("[data-set-mode]").forEach((btn) => {
       btn.setAttribute("aria-pressed", btn.dataset.setMode === ui.mode ? "true" : "false");
     });
     saveUiPrefs();
-    scheduleLayout();
+    if (shouldRender && !sharedArticleId()) {
+      render();
+    } else {
+      scheduleLayout();
+    }
   }
 
   function isArticleCollected(id) {
@@ -524,12 +533,15 @@
     return ui.mode === "wall" ? 4 : 8;
   }
 
-  function justifyRows(items, W, targetH, gap) {
+  function justifyRows(items, W, targetH, gap, isWall) {
     const n = items.length;
     if (n <= 1) return n ? [items.slice()] : [];
     const dp = new Array(n + 1).fill(Infinity);
     const prev = new Array(n + 1).fill(-1);
     dp[0] = 0;
+    const minRatio = isWall ? 0.66 : 0.44;
+    const tallWeight = isWall ? 1.6 : 2.1;
+    const shortWeight = isWall ? 1.35 : 1.0;
 
     for (let j = 1; j <= n; j++) {
       let sum = 0;
@@ -537,8 +549,8 @@
         sum += items[i].ar;
         const count = j - i;
         const hh = (W - gap * (count - 1)) / sum;
-        if (count > 1 && hh < targetH * 0.44) break;
-        let cost = dp[i] + Math.pow(hh / targetH - 1, 2) * count * (hh > targetH ? 2.1 : 1);
+        if (count > 1 && hh < targetH * minRatio) break;
+        let cost = dp[i] + Math.pow(hh / targetH - 1, 2) * count * (hh > targetH ? tallWeight : shortWeight);
         if (count === 1 && hh > targetH * 1.28) cost += 4.5;
         if (cost < dp[j]) {
           dp[j] = cost;
@@ -580,31 +592,36 @@
     const isSharedGrid = grid.classList.contains("shared-grid");
     const isWall = ui.mode === "wall";
     const mobile = window.matchMedia("(max-width: 720px)").matches;
-    const gap = isWall ? 4 : (mobile ? (isFragmentGrid ? 6 : 5) : (isFragmentGrid ? 10 : 8));
+    const gap = isWall
+      ? (mobile ? 2.5 : 3)
+      : (mobile ? (isFragmentGrid ? 6 : 5) : (isFragmentGrid ? 10 : 8));
 
     let targetH;
     if (mobile) {
       targetH = isWall
-        ? Math.max(125, Math.min(205, W * 0.50))
+        ? Math.max(92, Math.min(118, W * 0.295))
         : isFragmentGrid
           ? Math.max(155, Math.min(250, W * 0.60))
           : Math.max(165, Math.min(275, W * 0.64));
     } else if (isSharedGrid) {
       targetH = Math.max(320, Math.min(480, W * 0.34));
     } else if (isWall) {
-      targetH = Math.max(195, Math.min(290, W * 0.21));
+      targetH = Math.max(148, Math.min(184, W * 0.124));
     } else if (isFragmentGrid) {
       targetH = Math.max(290, Math.min(400, W * 0.295));
     } else {
       targetH = Math.max(335, Math.min(475, W * 0.355));
     }
 
-    const maxOrphanH = mobile ? targetH * 1.55 : targetH * 1.42;
+    const maxOrphanH = isWall
+      ? (mobile ? targetH * 1.38 : targetH * 1.32)
+      : (mobile ? targetH * 1.55 : targetH * 1.42);
     const rows = justifyRows(
       visible.map((el) => ({ el, ar: itemAspect(el) })),
       W,
       targetH,
-      gap
+      gap,
+      isWall
     );
 
     const frag = document.createDocumentFragment();
@@ -677,6 +694,7 @@
         data-index="${index}">
         <span class="plate-frame">
           <img ${responsiveImgAttrs(caseId, file, sizes)} alt="${esc(caption || badgeText)}" loading="lazy" decoding="async" />
+          ${groupMember && groupTag ? `<span class="plate-wall-pair-tag">${esc(groupTag.replace(/^同组\s*/, ""))}</span>` : ""}
           <span class="plate-hover-badge">${esc(badgeText)}</span>
         </span>
         ${caption ? `
@@ -691,34 +709,46 @@
     const c = g.case;
     const files = g.files;
     const titleObj = parseTitle(c.title, g.isFragment);
-    const collapsible = g.whole && files.length > PREVIEW_LIMIT;
+    const limit = activePreviewLimit();
+    const collapsible = g.whole && files.length > (ui.mode === "wall" ? limit + 2 : limit);
     const expanded = collapsible && expandedBlocks.has(c.id);
     const numStr = String(seqNumber).padStart(2, "0");
 
     const metaParts = [c.location, c.designer, c.area].filter(Boolean);
     const metaHtml = metaParts.map((m) => `<span>${esc(m)}</span>`).join(`<span class="folio-meta-sep">/</span>`);
-    const extraCount = Math.max(0, files.length - PREVIEW_LIMIT);
+    const extraCount = Math.max(0, files.length - limit);
 
     let gridHtml = "";
     files.forEach((f, i) => {
       gridHtml += plateHtml(c.id, f, i, {
-        extra: collapsible && i >= PREVIEW_LIMIT,
-        hoverLabel: `${String(i + 1).padStart(2, "0")} / ${String(files.length).padStart(2, "0")}`,
-        sizes: "(max-width: 720px) 54vw, 38vw",
+        extra: collapsible && i >= limit,
+        hoverLabel: ui.mode === "wall"
+          ? `${String(i + 1).padStart(2, "0")} · ${titleObj.main}`
+          : `${String(i + 1).padStart(2, "0")} / ${String(files.length).padStart(2, "0")}`,
+        sizes: ui.mode === "wall" ? "(max-width: 720px) 28vw, 18vw" : "(max-width: 720px) 54vw, 38vw",
       });
     });
 
     return `
-      <section class="project-block folio-block${expanded ? " is-expanded" : ""}" id="entry-${esc(c.id)}" data-block="${esc(c.id)}" data-block-kind="folio">
+      <section class="project-block folio-block${expanded ? " is-expanded" : ""}" id="entry-${esc(c.id)}" data-block="${esc(c.id)}" data-block-kind="folio" data-limit="${limit}">
         <header class="folio-head">
           <div class="folio-head-left">
             <span class="folio-num">${numStr}</span>
             <h2 class="folio-title">${esc(titleObj.main)}</h2>
             ${titleObj.sub ? `<span class="folio-subtitle">${esc(titleObj.sub)}</span>` : ""}
           </div>
-          <div class="folio-meta">
-            ${metaHtml}
-            ${c.date ? `<span class="folio-date">${esc(formatDateDot(c.date))}</span>` : ""}
+          <div class="folio-head-right">
+            <div class="folio-meta">
+              ${metaHtml}
+              ${c.date ? `<span class="folio-date">${esc(formatDateDot(c.date))}</span>` : ""}
+            </div>
+            <div class="folio-wall-tools">
+              <span class="wall-plate-count">${collapsible && !expanded ? `${limit}/${files.length}` : `${files.length}P`}</span>
+              ${collapsible ? `
+                <button type="button" class="wall-expand-btn" data-expand-block="${esc(c.id)}" aria-expanded="${expanded ? "true" : "false"}">${expanded ? "收起" : `+${extraCount}`}</button>` : ""}
+              <a class="wall-action-link" href="${esc(articleShareUrl(c.id))}">单篇</a>
+              <button type="button" class="wall-action-link" data-share-article="${esc(c.id)}">分享</button>
+            </div>
           </div>
         </header>
         ${c.text ? `<p class="folio-note">${esc(c.text)}</p>` : ""}
@@ -727,10 +757,10 @@
           <div class="folio-foot-left">
             ${collapsible ? `
               <button type="button" class="more-toggle" data-expand-block="${esc(c.id)}" aria-expanded="${expanded ? "true" : "false"}">
-                <span class="more-label">${expanded ? "收起至精选 5 幅" : `展开其余 ${extraCount} 幅`}</span>
+                <span class="more-label">${expanded ? `收起至精选 ${limit} 幅` : `展开其余 ${extraCount} 幅`}</span>
                 <span class="more-arrow" aria-hidden="true">↓</span>
               </button>` : ""}
-            <span class="folio-plate-count">${collapsible && !expanded ? `${PREVIEW_LIMIT} / ${files.length}` : `${files.length}`} PLATES</span>
+            <span class="folio-plate-count">${collapsible && !expanded ? `${limit} / ${files.length}` : `${files.length}`} PLATES</span>
           </div>
           <div class="folio-foot-right">
             <a class="folio-link-btn" href="${esc(articleShareUrl(c.id))}">单篇浏览</a>
@@ -863,6 +893,8 @@
           : filteredGroups.reduce((s, g) => s + g.files.length, 0);
         const label = ui.filter === "whole" ? "整案精读" : ui.filter === "fragment" ? "局部切片" : "本地存入";
         statusEl.innerHTML = `<span class="filter-status-tag">${label} · ${matchPhotos} 幅影像</span>`;
+      } else if (ui.mode === "wall") {
+        statusEl.innerHTML = `<span class="filter-status-tag wall-telemetry">${allGroups.length} 组 · ${totalPhotos} 幅</span><button type="button" class="text-action wall-upload-inline" data-trigger-upload>+ 存入本地</button>`;
       } else {
         statusEl.innerHTML = "";
       }
@@ -1560,12 +1592,18 @@
 
   function onClick(e) {
     const t = e.target.closest(
-      "[data-view-photo],[data-view-upload],[data-expand-block],[data-share-photo],[data-share-article],[data-share-board],[data-set-mode],[data-filter],[data-kw],[data-reset-filters],[data-drawer-tab],[data-jump-case],[data-lb-jump],[data-del-upload],[data-download-upload]"
+      "[data-view-photo],[data-view-upload],[data-expand-block],[data-share-photo],[data-share-article],[data-share-board],[data-set-mode],[data-filter],[data-kw],[data-reset-filters],[data-drawer-tab],[data-jump-case],[data-lb-jump],[data-del-upload],[data-download-upload],[data-trigger-upload]"
     );
     if (!t) return;
 
+    if (t.hasAttribute("data-trigger-upload")) {
+      const inp = $("#file-inspiration");
+      if (inp) inp.click();
+      return;
+    }
+
     if (t.dataset.setMode) {
-      applyMode(t.dataset.setMode);
+      applyMode(t.dataset.setMode, true);
       return;
     }
 
@@ -1623,18 +1661,27 @@
       if (sec) {
         const c = getCase(id);
         const total = c ? c.photos.length : 0;
-        const extraCount = Math.max(0, total - PREVIEW_LIMIT);
+        const limit = Number(sec.dataset.limit) || activePreviewLimit();
+        const extraCount = Math.max(0, total - limit);
         sec.classList.toggle("is-expanded", expand);
-        t.setAttribute("aria-expanded", expand ? "true" : "false");
-        const label = t.querySelector(".more-label");
-        if (label) label.textContent = expand ? "收起至精选 5 幅" : `展开其余 ${extraCount} 幅`;
+        sec.querySelectorAll("[data-expand-block]").forEach((btn) => {
+          btn.setAttribute("aria-expanded", expand ? "true" : "false");
+          const label = btn.querySelector(".more-label");
+          if (label) {
+            label.textContent = expand ? `收起至精选 ${limit} 幅` : `展开其余 ${extraCount} 幅`;
+          } else if (btn.classList.contains("wall-expand-btn")) {
+            btn.textContent = expand ? "收起" : `+${extraCount}`;
+          }
+        });
         const countEl = sec.querySelector(".folio-plate-count");
-        if (countEl && total) countEl.textContent = `${expand ? total : `${PREVIEW_LIMIT} / ${total}`} PLATES`;
+        if (countEl && total) countEl.textContent = `${expand ? total : `${limit} / ${total}`} PLATES`;
+        const wallCountEl = sec.querySelector(".wall-plate-count");
+        if (wallCountEl && total) wallCountEl.textContent = expand ? `${total}P` : `${limit}/${total}`;
         const grid = sec.querySelector(".project-grid");
         if (grid) layoutGrid(grid);
         if (!expand) {
           const r = sec.getBoundingClientRect();
-          if (r.top < 0) window.scrollTo({ top: window.scrollY + r.top - 74, behavior: "smooth" });
+          if (r.top < 0) window.scrollTo({ top: window.scrollY + r.top - 64, behavior: "smooth" });
         }
       }
       return;
