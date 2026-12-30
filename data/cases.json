@@ -4,6 +4,27 @@
   "updated": "2026-12-30",
   "cases": [
     {
+      "id": "2026-12-30-city-skyline-home",
+      "date": "2026-12-30",
+      "title": "城市景观线之家",
+      "location": "北京朝阳",
+      "designer": "七巧天工设计（主案 王冰洁）",
+      "url": "https://www.gooood.cn/a-city-skyline-home-in-sanlitun-beijing-by-7-design.htm",
+      "text": "四张精选自北京 200㎡ 高层改造：奶油色弧形玄关配拼色水磨石与锦叶芭蕉浮雕墙；马赛克小屋造型宠物窝配绿色百叶格栅屏风门；主卧抬高地台床配绿色木饰面床头与红色金属栏杆阅读灯；客卧移门与马赛克梳妆台端景。",
+      "area": "200㎡",
+      "photographer": "立明",
+      "photos": [
+        "01-living-room-sliding-door.jpg",
+        "02-raised-master-bed.jpg",
+        "03-curved-entry.jpg",
+        "04-pet-nook-green-screen.jpg"
+      ],
+      "defaultCollected": true,
+      "longShare": null,
+      "scope": "whole",
+      "source": "daily-push"
+    },
+    {
       "id": "2026-12-30-kiraku-tei-kiyomizu",
       "date": "2026-12-30",
       "title": "季楽 邸 清水（Kiraku Tei Kiyomizu）",
