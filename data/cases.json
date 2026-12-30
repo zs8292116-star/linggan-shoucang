@@ -1,8 +1,27 @@
 {
   "studio": "开云空间设计",
   "title": "灵感收藏",
-  "updated": "2026-12-26",
+  "updated": "2026-12-30",
   "cases": [
+    {
+      "id": "2026-12-30-imbriani",
+      "date": "2026-12-30",
+      "title": "米兰伊姆布里亚尼双户公寓改造（Imbriani）",
+      "location": "意大利米兰",
+      "designer": "co.arch studio + Alessandra Negri",
+      "url": "https://www.archdaily.com/1185433/imbriani-renovation-of-two-apartments-in-milan-crch-studio",
+      "text": "两张精选自米兰双户小公寓旧改：陶土粉单色卫生间门扇、小方砖与台盆同色系收口利落；浅木色胶合板把厨柜、餐边开放格与顶部木梁整合得很干净。",
+      "area": "100㎡",
+      "photographer": "Francesca Iovene",
+      "photos": [
+        "01-terracotta-bathroom.jpg",
+        "02-plywood-kitchen-dining.jpg"
+      ],
+      "defaultCollected": true,
+      "longShare": null,
+      "scope": "whole",
+      "source": "daily-push"
+    },
     {
       "id": "2026-12-25-kifisia-apartment",
       "date": "2026-12-25",
