@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#f7f6f2">
+<title>灵感收藏 · 管理后台</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23252320'/%3E%3C/svg%3E">
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+:root{--bg:#f7f6f2;--card:#fff;--ink:#252320;--muted:#716c64;--line:#e4e1d9;--red:#b83232;--redbg:#fff3f1}
+html{scroll-padding-top:150px}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;padding-bottom:calc(110px + env(safe-area-inset-bottom))}
+button,input,textarea{font:inherit}
+button,a,input{touch-action:manipulation}
+button{cursor:pointer;color:inherit}
+button:disabled{cursor:default;opacity:.42}
+:focus-visible{outline:2px solid #466b9b;outline-offset:3px}
+a{color:inherit}
+.wrap{width:min(1180px,100%);margin:auto;padding:0 28px}
+header.top{padding:28px 0 22px}
+.top .wrap{display:flex;align-items:flex-end;justify-content:space-between;gap:20px}
+.eyebrow{font-size:12px;letter-spacing:.12em;color:var(--muted);margin:0 0 8px}
+h1{font-size:28px;line-height:1.25;font-weight:600;margin:0}
+.intro{color:var(--muted);margin:9px 0 0}
+.back{white-space:nowrap;text-decoration:none;padding:8px 13px;border:1px solid var(--line);border-radius:7px;background:var(--card)}
+.toolbar{position:sticky;top:0;z-index:10;background:rgba(247,246,242,.96);backdrop-filter:blur(12px);border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:12px 0}
+.tools{display:flex;align-items:center;gap:12px}
+.search{position:relative;flex:1;min-width:0}
+.search input{width:100%;height:42px;border:1px solid var(--line);border-radius:7px;background:#fff;padding:0 13px;color:var(--ink)}
+.tabs{display:flex;background:#ebe9e2;padding:3px;border-radius:8px;gap:2px}
+.btn{min-height:38px;border:1px solid var(--line);background:#fff;border-radius:7px;padding:7px 13px;white-space:nowrap}
+.btn:hover:not(:disabled){border-color:#aaa59b}
+.tabs button{border:0;background:transparent;border-radius:6px;padding:6px 13px;min-height:36px;white-space:nowrap;color:var(--muted)}
+.tabs button[aria-pressed=true]{background:#fff;color:var(--ink);box-shadow:0 1px 3px #00000012;font-weight:600}
+.primary{background:#252320;border-color:#252320;color:#fff;font-weight:600}
+.primary:hover:not(:disabled){background:#403c36;border-color:#403c36}
+.listmeta{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:17px 0 12px;color:var(--muted);font-size:13px}
+.linkbtn{border:0;background:none;padding:5px 0;color:var(--muted);text-decoration:underline;text-underline-offset:3px}
+#list{display:grid;gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:20px;min-width:0;transition:background-color .15s,border-color .15s}
+.card.whole{border-color:#d58b84;background:#fff5f3}
+.card.whole .photo img{opacity:.5}
+.card.partial{border-color:#e0b5af}
+.head{display:flex;justify-content:space-between;align-items:flex-start;gap:18px;margin-bottom:15px}
+.info{display:flex;gap:12px;min-width:0}
+.seq{font-variant-numeric:tabular-nums;color:var(--muted);font-size:13px;padding-top:2px;min-width:23px}
+h2{font-size:17px;line-height:1.4;margin:0 0 5px;font-weight:600;overflow-wrap:anywhere}
+.meta{display:flex;flex-wrap:wrap;gap:2px 13px;color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+.wholecheck{display:flex;align-items:center;gap:7px;flex:none;border:1px solid var(--line);border-radius:6px;padding:6px 11px;cursor:pointer;white-space:nowrap;background:#fff;min-height:36px}
+.wholecheck input,.check input{accent-color:var(--red);width:17px;height:17px;margin:0;cursor:pointer}
+.whole .wholecheck{border-color:#d58b84;color:var(--red);background:var(--redbg);font-weight:600}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}
+.photo{position:relative;min-width:0;aspect-ratio:4/3;background:#eeece6;border-radius:5px;overflow:hidden;outline:2px solid transparent;outline-offset:-2px}
+.photo img{display:block;width:100%;height:100%;object-fit:cover}
+.photo.marked{outline-color:var(--red)}
+.photo.marked img{opacity:.55}
+.check{position:absolute;top:7px;right:7px;z-index:2;display:flex;align-items:center;justify-content:center;gap:4px;min-width:32px;height:32px;padding:5px 7px;border-radius:5px;background:rgba(255,255,255,.94);box-shadow:0 1px 4px #0002;cursor:pointer}
+.check input{width:19px;height:19px}
+.photo.marked .check{background:var(--red);padding-left:9px}
+.photo.marked .check input{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;cursor:pointer}
+.badge{display:none;color:#fff;font-size:12px;font-weight:600;pointer-events:none}
+.photo.marked .badge{display:inline}
+.photo.marked .check:focus-within{outline:2px solid #466b9b;outline-offset:1px}
+.photonum{position:absolute;left:7px;bottom:7px;background:rgba(25,24,22,.72);color:#fff;border-radius:4px;padding:1px 6px;font-size:11px;font-variant-numeric:tabular-nums;pointer-events:none}
+.zoom{position:absolute;right:7px;bottom:7px;border:0;border-radius:4px;background:rgba(25,24,22,.72);color:#fff;font-size:12px;padding:3px 8px;min-height:26px}
+.broken{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--muted)}
+.cardfoot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;font-size:13px}
+.cardfoot:empty{display:none}
+.hint{color:var(--red)}
+.notes{grid-column:1/-1;margin-top:0}
+.notes summary{cursor:pointer;color:var(--muted);font-size:13px;width:max-content}
+.notes p{margin:8px 0 0;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere}
+.details{margin-top:12px}
+.empty{text-align:center;padding:65px 20px;color:var(--muted);background:#fff;border:1px dashed #d7d3c9;border-radius:10px}
+.actionbar{position:fixed;bottom:0;left:0;right:0;z-index:15;background:rgba(255,255,255,.97);border-top:1px solid var(--line);box-shadow:0 -4px 20px #00000008;padding:12px 0 calc(12px + env(safe-area-inset-bottom))}
+.actionbar .wrap{display:flex;align-items:center;justify-content:space-between;gap:16px}
+#summary{font-weight:600;font-variant-numeric:tabular-nums}
+#hiddennote{font-size:12px;color:var(--muted);margin-left:10px;font-weight:400}
+.actions{display:flex;align-items:center;gap:9px}
+.actionbar .primary{min-height:43px;padding:8px 22px}
+dialog{border:1px solid var(--line);border-radius:12px;padding:0;background:#fff;color:var(--ink);box-shadow:0 20px 70px #0003}
+dialog::backdrop{background:rgba(25,23,20,.45)}
+#copyDialog{width:min(720px,calc(100% - 24px));max-height:calc(100dvh - 24px);margin:auto auto 12px}
+.dialogbody{padding:22px}
+.dialoghead{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.dialoghead h2{margin:0;font-size:20px}
+.close{border:0;background:none;font-size:25px;line-height:1;padding:4px 8px;border-radius:5px}
+#copyStatus{font-weight:600;margin:14px 0 5px}
+.copydialog p{color:var(--muted)}
+textarea{display:block;width:100%;min-height:270px;max-height:48dvh;resize:vertical;border:1px solid var(--line);border-radius:7px;padding:13px;background:#faf9f6;color:var(--ink);font-size:13px;line-height:1.7;overflow-wrap:anywhere}
+.dialogactions{display:flex;justify-content:flex-end;gap:9px;margin-top:15px;flex-wrap:wrap}
+#imageDialog{width:min(1100px,calc(100% - 20px));max-height:calc(100dvh - 20px);background:#191816;color:#fff;border:0}
+#imageDialog img{display:block;width:100%;max-height:calc(100dvh - 125px);object-fit:contain}
+.imagecap{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 15px}
+#imageDialog .close{color:#fff}
+#imagecap{overflow-wrap:anywhere;font-size:13px}
+.imagedialogactions{display:flex;gap:8px;align-items:center;flex:none}
+@media(min-width:900px){.grid{grid-template-columns:repeat(5,minmax(0,1fr))}}
+@media(max-width:720px){
+.wrap{padding:0 12px}
+header.top{padding:18px 0 15px}
+.top .wrap{align-items:flex-start;gap:10px}
+.eyebrow{display:none}
+h1{font-size:21px}
+.intro{font-size:12px;margin-top:5px}
+.back{font-size:12px;padding:6px 8px}
+.toolbar{padding:9px 0}
+.tools{flex-wrap:wrap;gap:8px}
+.search{flex-basis:100%}
+.search input{font-size:16px;height:41px}
+.tabs{flex:1}
+.tabs button{flex:1;padding:5px 8px;font-size:13px}
+.tools>.btn{padding:5px 10px;font-size:13px}
+.listmeta{padding:12px 0 10px}
+.card{padding:13px 11px;border-radius:8px}
+.head{gap:8px;margin-bottom:12px}
+.info{gap:7px}
+.seq{min-width:20px;font-size:12px}
+h2{font-size:15px}
+.meta{font-size:12px;gap:1px 9px}
+.wholecheck{padding:5px 8px;font-size:12px;gap:5px}
+.grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.check{top:4px;right:4px;min-width:30px;height:30px;padding:4px}
+.photonum{left:4px;bottom:4px}
+.zoom{right:4px;bottom:4px;padding:2px 5px;font-size:11px}
+.actionbar{padding-top:10px;padding-bottom:calc(10px + env(safe-area-inset-bottom))}
+.actionbar .wrap{gap:8px}
+#summary{font-size:12px}
+#hiddennote{display:block;margin:0}
+.actionbar .primary{padding:7px 13px;font-size:13px}
+.actionbar #clearBottom{display:none}
+.dialogbody{padding:16px}
+textarea{font-size:16px;min-height:230px;line-height:1.6}
+html{scroll-padding-top:130px}
+}
+@media(max-width:360px){.actionbar .wrap{flex-wrap:wrap}.actionbar .actions{width:100%}.actionbar .primary{width:100%}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+<div><p class="eyebrow">KAIYUN ARCHIVE</p><h1>灵感收藏 · 管理后台</h1><p class="intro">勾选要删除的项目或照片，复制清单后发回对话。勾选本身不会删除任何内容。</p></div>
+<a class="back" href="index.html">← 返回灵感墙（index.html）</a>
+</div></header>
+<div class="toolbar"><div class="wrap tools">
+<label class="search"><input id="search" type="search" placeholder="搜索标题、日期、地点、设计方或备注" aria-label="搜索收藏" autocomplete="off"></label>
+<div class="tabs" role="group" aria-label="筛选收藏">
+<button type="button" id="allTab" aria-pressed="true">全部</button>
+<button type="button" id="selectedTab" aria-pressed="false">仅看已选待删</button>
+</div>
+<button type="button" class="btn clear" id="clearTop" disabled>清空已选</button>
+</div></div>
+<main class="wrap">
+<div class="listmeta"><span id="listInfo" role="status">正在读取收藏…</span><button type="button" class="linkbtn" id="reload">刷新数据</button></div>
+<section id="list" aria-label="收藏项目"></section>
+<div id="empty" class="empty" hidden></div>
+</main>
+<footer class="actionbar"><div class="wrap">
+<div><span id="summary" aria-live="polite">已选：0 个整条项目，0 张单图</span><span id="hiddennote"></span></div>
+<div class="actions"><button type="button" class="btn clear" id="clearBottom" disabled>清空已选</button><button type="button" class="btn primary" id="copy" disabled>复制删除清单</button></div>
+</div></footer>
+
+<dialog id="copyDialog" class="copydialog" aria-labelledby="copyTitle"><div class="dialogbody">
+<div class="dialoghead"><h2 id="copyTitle">删除清单</h2><button type="button" class="close" data-close="copyDialog" aria-label="关闭删除清单">×</button></div>
+<p id="copyStatus" role="status"></p>
+<p id="copyHelp">请将下面的清单直接粘贴回对话，即可完成彻底删除，并同步清理图片和相关数据。如果浏览器未允许自动复制，可以全选文本后手动复制。</p>
+<textarea id="output" readonly aria-label="可手动复制的删除指令" spellcheck="false"></textarea>
+<div class="dialogactions"><button type="button" class="btn" id="selectText">全选文本</button><button type="button" class="btn primary" id="copyAgain">再次复制</button><button type="button" class="btn" data-close="copyDialog">返回继续勾选</button></div>
+</div></dialog>
+
+<dialog id="imageDialog" aria-label="查看大图">
+<img id="largeImage" alt="">
+<div class="imagecap"><span id="imagecap"></span><div class="imagedialogactions"><button type="button" class="btn" id="previewToggle">标记删除</button><button type="button" class="close" data-close="imageDialog" aria-label="关闭大图">×</button></div></div>
+</dialog>
+
+<script>
+(() => {
+"use strict";
+const $ = id => document.getElementById(id);
+const LIMIT = 5;
+const STORE = "linggan-admin-selection-v1";
+let items = [], files = {}, grid = {}, query = "", onlySelected = false, preview = null, loading = false;
+const selections = new Map();
+const views = new Map();
+const expanded = new Set();
+
+function el(tag, cls, text) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text !== undefined) n.textContent = text;
+  return n;
+}
+function str(v) { return v == null ? "" : String(v); }
+function key(c, i) { return JSON.stringify([c.photos[i], i]); }
+function own(obj, k) { return obj && Object.prototype.hasOwnProperty.call(obj,k) ? obj[k] : undefined; }
+function full(c,f) { return own(own(files,c.id),f) || ""; }
+function thumb(c,f) { return own(own(grid,c.id),f) || full(c,f) || (c.photos[0] === f ? "img/thumbs/" + c.id + ".webp" : ""); }
+function state(c) {
+  if (!selections.has(c.id)) selections.set(c.id,{whole:false,photos:new Set()});
+  return selections.get(c.id);
+}
+function isWhole(c) {
+  const s = selections.get(c.id);
+  return !!s && (s.whole || (c.photos.length > 0 && c.photos.every((_,i) => s.photos.has(i))));
+}
+function marked(c,i) { return isWhole(c) || !!(selections.get(c.id)?.photos.has(i)); }
+function hasSelection(c) { return isWhole(c) || !!(selections.get(c.id)?.photos.size); }
+
+function parseData(text) {
+  const result = {};
+  const chunks = text.trim().split(/\n(?=\s*window\.[A-Z_]+\s*=)/);
+  for (const chunk of chunks) {
+    if (!chunk.trim()) continue;
+    const m = chunk.trim().match(/^window\.([A-Z_]+)\s*=\s*([\s\S]*?)\s*;?$/);
+    if (!m) throw new Error("数据格式无法识别");
+    result[m[1]] = JSON.parse(m[2]);
+  }
+  return result;
+}
+async function loadFile(path) {
+  const res = await fetch(path + "?v=" + Date.now(), {cache:"no-store"});
+  if (!res.ok) throw new Error(path + "（HTTP " + res.status + "）");
+  return parseData(await res.text());
+}
+function save() {
+  try {
+    const saved = [];
+    for (const c of items) {
+      if (!hasSelection(c)) continue;
+      if (isWhole(c)) saved.push({id:c.id,whole:true,files:c.photos.map(f=>full(c,f)||f)});
+      else saved.push({id:c.id,whole:false,photos:[...state(c).photos].map(i=>({file:c.photos[i],path:full(c,c.photos[i])}))});
+    }
+    sessionStorage.setItem(STORE,JSON.stringify(saved));
+  } catch(e) {}
+}
+function restore() {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(STORE) || "[]");
+    if (!Array.isArray(saved)) return;
+    for (const s of saved) {
+      const c = items.find(x=>x.id===s.id);
+      if (!c) continue;
+      if (s.whole) {
+        if (JSON.stringify(s.files) === JSON.stringify(c.photos.map(f=>full(c,f)||f))) state(c).whole=true;
+      } else if (Array.isArray(s.photos)) {
+        for (const p of s.photos) {
+          const matches = c.photos.map((f,i)=>f===p.file && full(c,f)===p.path ? i : -1).filter(i=>i>=0);
+          if (matches.length===1) state(c).photos.add(matches[0]);
+        }
+      }
+    }
+  } catch(e) {}
+}
+
+function counts() {
+  let whole=0, single=0;
+  for (const c of items) {
+    if (isWhole(c)) whole++;
+    else single += selections.get(c.id)?.photos.size || 0;
+  }
+  return {whole,single};
+}
+function summaryText() {
+  const n=counts();
+  return "已选："+n.whole+" 个整条项目，"+n.single+" 张单图";
+}
+function matches(c) {
+  if (onlySelected && !hasSelection(c)) return false;
+  const tokens=query.toLowerCase().split(/\s+/).filter(Boolean);
+  const hay=[c.title,c.date,str(c.date).replaceAll("-","."),c.location,c.designer,c.text,c.notes,c.note,c.id,c.photographer].map(str).join(" ").toLowerCase();
+  return tokens.every(t=>hay.includes(t));
+}
+
+function buildCard(c) {
+  const card=el("article","card");
+  card.dataset.id=c.id;
+  const head=el("div","head"), info=el("div","info"), body=el("div");
+  info.append(el("span","seq",String(c.seq).padStart(2,"0")),body);
+  body.append(el("h2","",str(c.title)||"未命名项目"));
+  const meta=el("div","meta");
+  if(c.date) meta.append(el("span","",c.date));
+  if(c.location) meta.append(el("span","",c.location));
+  if(c.designer) meta.append(el("span","",c.designer));
+  meta.append(el("span","",c.photos.length+" 张照片"));
+  body.append(meta);
+  const label=el("label","wholecheck"), whole=el("input");
+  whole.type="checkbox";
+  whole.setAttribute("aria-label","删除整条："+str(c.title));
+  label.append(whole,el("span","","删整条"));
+  whole.addEventListener("change",()=>{
+    if(whole.checked) state(c).whole=true;
+    else selections.delete(c.id);
+    changed();
+  });
+  head.append(info,label);
+  const g=el("div","grid");
+  card.append(head,g);
+  const foot=el("div","cardfoot");
+  const expand=el("button","btn");
+  expand.type="button";
+  expand.addEventListener("click",()=>{
+    if(expanded.has(c.id)) expanded.delete(c.id);
+    else expanded.add(c.id);
+    renderPhotos(c);
+    update();
+  });
+  const hint=el("span","hint");
+  foot.append(expand,hint);
+  if(c.photos.length>LIMIT) card.append(foot);
+  else {
+    foot.removeChild(expand);
+    card.append(foot);
+  }
+  if(c.text) {
+    const details=el("details","details notes");
+    details.append(el("summary","","查看备注"),el("p","",str(c.text)));
+    card.append(details);
+  }
+  views.set(c.id,{card,whole,g,expand,hint,foot,tiles:new Map()});
+  renderPhotos(c);
+  return card;
+}
+
+function makeTile(c,i) {
+  const f=c.photos[i], tile=el("div","photo");
+  tile.dataset.index=String(i);
+  const img=el("img");
+  img.alt=str(c.title)+" · 第 "+(i+1)+" 张";
+  img.loading="lazy";
+  img.decoding="async";
+  let fallback=false;
+  img.addEventListener("error",()=>{
+    const original=full(c,f);
+    if(!fallback && original && img.getAttribute("src")!==original) {
+      fallback=true; img.src=original;
+    } else {
+      img.hidden=true;
+      tile.prepend(el("div","broken","图片加载失败"));
+    }
+  });
+  const src=thumb(c,f);
+  if(src) img.src=src;
+  else tile.append(el("div","broken","未找到图片"));
+  const label=el("label","check"), input=el("input");
+  input.type="checkbox";
+  input.setAttribute("aria-label","删除 "+str(c.title)+" 第 "+(i+1)+" 张照片");
+  label.title="勾选删除，再次点击取消";
+  label.append(input,el("span","badge","待删"));
+  input.addEventListener("change",()=>togglePhoto(c,i,input.checked));
+  const zoom=el("button","zoom","预览");
+  zoom.type="button";
+  zoom.setAttribute("aria-label","预览 "+str(c.title)+" 第 "+(i+1)+" 张照片");
+  zoom.addEventListener("click",()=>openPreview(c,i));
+  tile.title=full(c,f)||str(f);
+  tile.append(img,label,el("span","photonum",String(i+1)),zoom);
+  return {tile,input};
+}
+function renderPhotos(c) {
+  const v=views.get(c.id), isExpanded=expanded.has(c.id);
+  const visible=[];
+  c.photos.forEach((f,i)=>{
+    if(isExpanded || i<LIMIT || (!isWhole(c) && selections.get(c.id)?.photos.has(i))) visible.push(i);
+  });
+  const signature=visible.join(",");
+  if(v.signature!==signature) {
+    const keep=new Set(visible);
+    for(const [i,t] of v.tiles) {
+      if(!keep.has(i)){t.tile.remove();v.tiles.delete(i);}
+    }
+    visible.forEach((i,pos)=>{
+      if(!v.tiles.has(i)) v.tiles.set(i,makeTile(c,i));
+      const t=v.tiles.get(i).tile;
+      if(v.g.children[pos]!==t) v.g.insertBefore(t,v.g.children[pos]||null);
+    });
+    v.signature=signature;
+  }
+  v.expand.textContent=isExpanded ? "收起照片" : "展开全部 "+c.photos.length+" 张";
+  v.expand.setAttribute("aria-expanded",String(isExpanded));
+}
+function togglePhoto(c,i,checked) {
+  const s=state(c);
+  if(isWhole(c)) {
+    s.whole=false;
+    s.photos=new Set(c.photos.map((_,j)=>j));
+  }
+  if(checked) s.photos.add(i);
+  else s.photos.delete(i);
+  if(!s.photos.size) selections.delete(c.id);
+  changed();
+}
+function update() {
+  let shown=0, hiddenSelected=0;
+  for(const c of items) {
+    const v=views.get(c.id);
+    const whole=isWhole(c), selected=hasSelection(c);
+    v.card.classList.toggle("whole",whole);
+    v.card.classList.toggle("partial",!whole && selected);
+    v.whole.checked=whole;
+    const visible=matches(c);
+    v.card.hidden=!visible;
+    if(visible) shown++;
+    else if(selected) hiddenSelected++;
+    for(const [i,t] of v.tiles) {
+      const m=marked(c,i);
+      t.tile.classList.toggle("marked",m);
+      t.input.checked=m;
+    }
+    const s=selections.get(c.id);
+    v.hint.textContent=whole
+      ? "待删除整条项目（"+c.photos.length+" 张）"+(!s?.whole ? "，已选中全部照片，按整条处理" : "")
+      : selected ? "待删除 "+s.photos.size+" 张照片" : "";
+    v.foot.hidden=c.photos.length<=LIMIT && !selected;
+  }
+  const n=counts(), any=n.whole+n.single>0;
+  $("summary").textContent=summaryText();
+  $("hiddennote").textContent=hiddenSelected ? "其中 "+hiddenSelected+" 个项目被当前筛选隐藏，仍会计入清单" : "";
+  document.querySelectorAll(".clear").forEach(b=>b.disabled=!any);
+  $("copy").disabled=!any;
+  $("copyAgain").disabled=!any;
+  $("allTab").setAttribute("aria-pressed",String(!onlySelected));
+  $("selectedTab").setAttribute("aria-pressed",String(onlySelected));
+  const photoCount=items.reduce((n,c)=>n+c.photos.length,0);
+  $("listInfo").textContent="共 "+items.length+" 条收藏 · "+photoCount+" 张照片"+(shown!==items.length ? " · 当前显示 "+shown+" 条" : "");
+  $("empty").hidden=shown!==0;
+  if(!shown) $("empty").textContent=!items.length ? "暂无收藏项目" : onlySelected && !query ? "还没有勾选待删除的项目或照片" : "没有符合条件的收藏";
+  if($("copyDialog").open) {
+    const next=instruction();
+    if($("output").value!==next) {
+      $("output").value=next;
+      $("copyStatus").textContent="勾选已更改，清单已更新，请重新复制。";
+    }
+  }
+  if(preview) $("previewToggle").textContent=marked(preview.c,preview.i) ? "取消删除标记" : "标记删除";
+}
+function changed() {
+  for(const c of items) {
+    const v=views.get(c.id);
+    if(v && !isWhole(c) && selections.get(c.id)?.photos.size) {
+      const hidden=[...selections.get(c.id).photos].some(i=>!v.tiles.has(i));
+      if(hidden) renderPhotos(c);
+    }
+  }
+  save();
+  update();
+}
+function clear() {
+  selections.clear();
+  for(const c of items) renderPhotos(c);
+  changed();
+}
+function instruction() {
+  const n=counts();
+  if(!n.whole && !n.single) return "";
+  const lines=[
+    "请删除灵感收藏中以下内容，并同步清理对应图片：",
+    summaryText()+"。",
+    ""
+  ];
+  let num=0;
+  for(const c of items) {
+    if(!hasSelection(c)) continue;
+    const prefix=(++num)+". ";
+    const identity="id: "+JSON.stringify(c.id)+" | 项目名：「"+str(c.title)+"」";
+    if(isWhole(c)) {
+      lines.push(prefix+"删除整条 | "+identity+" | 全部 "+c.photos.length+" 张");
+    } else {
+      lines.push(prefix+"删除单图 | "+identity);
+      for(const i of [...state(c).photos].sort((a,b)=>a-b)) {
+        const f=c.photos[i], p=full(c,f)||f;
+        lines.push("   - 第 "+(i+1)+" 张（索引 "+i+"，从 0 开始）："+(full(c,f)||str(f))+(p!==f ? " | 记录名："+f : ""));
+      }
+    }
+  }
+  lines.push("","执行时请按项目 id 和图片文件路径核对；单图索引以生成此清单时的数据为准。同步更新线上数据文件、/workspace/inspiration-collection/collection.json，以及对应大图、缩略图和不再使用的封面或分享长图。其余收藏保留。");
+  return lines.join("\n");
+}
+function selectOutput() {
+  const t=$("output");
+  t.focus(); t.select(); t.setSelectionRange(0,t.value.length);
+}
+async function copy() {
+  const text=instruction();
+  if(!text) return;
+  // Start copying within the user's click handler to preserve browser permission.
+  let promise;
+  try {
+    if(navigator.clipboard && window.isSecureContext) promise=navigator.clipboard.writeText(text);
+    else promise=Promise.reject(new Error("clipboard unavailable"));
+  } catch(e) { promise=Promise.reject(e); }
+  $("output").value=text;
+  $("copyStatus").textContent="正在复制…";
+  if(!$("copyDialog").open) $("copyDialog").showModal();
+  let ok=false;
+  try { await promise; ok=true; }
+  catch(e) {
+    selectOutput();
+    try { ok=document.execCommand("copy"); } catch(_) {}
+  }
+  if(instruction()!==text) {
+    $("output").value=instruction();
+    $("copyStatus").textContent="勾选已更改，清单已更新，请重新复制。";
+    return;
+  }
+  $("copyStatus").textContent=ok ? "已复制到剪贴板。" : "自动复制失败，请手动复制下面的文本。";
+  if(!ok) selectOutput();
+}
+function openPreview(c,i) {
+  preview={c,i};
+  const f=c.photos[i];
+  $("largeImage").src=full(c,f)||thumb(c,f);
+  $("largeImage").alt=str(c.title)+" · 第 "+(i+1)+" 张";
+  $("imagecap").textContent=str(c.title)+" · 第 "+(i+1)+" / "+c.photos.length+" 张";
+  $("previewToggle").textContent=marked(c,i)?"取消删除标记":"标记删除";
+  $("imageDialog").showModal();
+}
+async function load() {
+  if(loading) return;
+  loading=true;
+  $("reload").disabled=true;
+  try {
+    const [data,images]=await Promise.all([loadFile("data/cases-data.js"),loadFile("data/image-files.js")]);
+    if(!data.CASES_DATA || !Array.isArray(data.CASES_DATA.cases) || !images.IMAGE_FILES) throw new Error("收藏数据不完整");
+    const seen=new Set();
+    const next=data.CASES_DATA.cases.filter(c=>c.defaultCollected).map((c,i)=>{
+      if(c.id==null || seen.has(c.id) || !Array.isArray(c.photos)) throw new Error("收藏项目格式异常");
+      seen.add(c.id);
+      return {...c,seq:i+1};
+    });
+    // The published stream preserves collection order, with newly collected items at the top.
+    files=images.IMAGE_FILES;
+    grid=images.IMAGE_GRID||{};
+    items=next;
+    selections.clear(); views.clear();
+    restore();
+    const frag=document.createDocumentFragment();
+    items.forEach(c=>frag.append(buildCard(c)));
+    $("list").replaceChildren(frag);
+    update(); save();
+  } catch(e) {
+    if(items.length && $("list").children.length!==items.length) $("list").replaceChildren();
+    $("listInfo").textContent="读取失败："+e.message+"。请点击「刷新数据」重试。";
+    if(!items.length) {
+      $("empty").hidden=false;
+      $("empty").textContent="无法读取收藏数据，请通过网站链接打开此页面后重试。";
+    }
+    console.error(e);
+  } finally {
+    loading=false;
+    $("reload").disabled=false;
+  }
+}
+$("search").addEventListener("input",e=>{query=e.target.value.trim();update();});
+$("allTab").addEventListener("click",()=>{onlySelected=false;update();});
+$("selectedTab").addEventListener("click",()=>{onlySelected=true;update();});
+document.querySelectorAll(".clear").forEach(b=>b.addEventListener("click",clear));
+$("copy").addEventListener("click",copy);
+$("copyAgain").addEventListener("click",copy);
+$("selectText").addEventListener("click",selectOutput);
+$("reload").addEventListener("click",load);
+$("previewToggle").addEventListener("click",()=>{
+  if(preview) togglePhoto(preview.c,preview.i,!marked(preview.c,preview.i));
+});
+document.querySelectorAll("[data-close]").forEach(b=>b.addEventListener("click",()=>$(b.dataset.close).close()));
+document.querySelectorAll("dialog").forEach(d=>{
+  d.addEventListener("click",e=>{
+    if(e.target!==d) return;
+    const r=d.getBoundingClientRect();
+    if(e.clientX<r.left || e.clientX>r.right || e.clientY<r.top || e.clientY>r.bottom) d.close();
+  });
+});
+$("imageDialog").addEventListener("close",()=>{preview=null;$("largeImage").removeAttribute("src");});
+window.addEventListener("pageshow",e=>{if(e.persisted) load();});
+load();
+})();
+</script>
+</body>
+</html>
