@@ -4,6 +4,27 @@
   "updated": "2026-12-30",
   "cases": [
     {
+      "id": "2026-12-30-kiraku-tei-kiyomizu",
+      "date": "2026-12-30",
+      "title": "季楽 邸 清水（Kiraku Tei Kiyomizu）",
+      "location": "日本京都",
+      "designer": "小大建筑设计事务所（kooo architects）",
+      "url": "https://www.gooood.cn/kiraku-tei-kiyomizu-by-kooo-architects.htm",
+      "text": "四张精选自京都石塀小路町家改造：障子与舞良户样式柜体收纳电视与冰箱；桧木天花配十和田石二楼浴室与悬浮木洗手台；野田版画工房「洒水」图案襖纸门搭配整块栗木吧台与围合扶手餐椅。",
+      "area": "95㎡",
+      "photographer": "堀越圭晋/SS",
+      "photos": [
+        "01-television-fridge.jpg",
+        "02-upstairs-bathroom.jpg",
+        "03-patterned-fusuma-bar.jpg",
+        "04-raised-tatami-room.jpg"
+      ],
+      "defaultCollected": true,
+      "longShare": null,
+      "scope": "whole",
+      "source": "daily-push"
+    },
+    {
       "id": "2026-12-30-imbriani",
       "date": "2026-12-30",
       "title": "米兰伊姆布里亚尼双户公寓改造（Imbriani）",
